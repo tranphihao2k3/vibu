@@ -15,7 +15,7 @@ const bricolage = Bricolage_Grotesque({
 });
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://vivu-travel.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://vivuvietnam-fawn.vercel.app";
 
 export const viewport: Viewport = {
   themeColor: "#5B5CE6",
