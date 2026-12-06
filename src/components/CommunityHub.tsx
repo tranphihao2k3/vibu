@@ -53,6 +53,86 @@ interface CommunityHubProps {
   onTogglePublishTrip: (trip: Trip) => void;
 }
 
+function cleanForLike(input: string): string {
+  return normalizeBadgeText(input)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function levenshteinDist(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : Math.min(prev + 1, dp[j] + 1, dp[j - 1] + 1);
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+
+/**
+ * SQL-style %LIKE% + Vietnamese bigram & fuzzy similarity scorer (0..100).
+ * Higher score = closer match.
+ */
+function scoreLikeSimilarity(queryRaw: string, targetRaw: string): number {
+  const q = cleanForLike(queryRaw);
+  const t = cleanForLike(targetRaw);
+  if (!q || !t) return 0;
+
+  if (t === q) return 100;
+  if (t.includes(q)) return 92;
+  if (q.includes(t) && t.length >= 2) return 86;
+
+  const qWords = q.split(" ").filter((w) => w.length >= 2);
+  const tWords = t.split(" ").filter((w) => w.length >= 2);
+  if (qWords.length === 0 || tWords.length === 0) return 0;
+
+  // Vietnamese 2-word phrase (bigram) %LIKE% match (e.g. "tri ton an giang" -> "an giang")
+  const qBigrams: string[] = [];
+  for (let i = 0; i < qWords.length - 1; i++) {
+    qBigrams.push(`${qWords[i]} ${qWords[i + 1]}`);
+  }
+  if (qBigrams.length > 0) {
+    let bigramHits = 0;
+    for (const bg of qBigrams) {
+      if (t.includes(bg)) bigramHits++;
+    }
+    if (bigramHits > 0) {
+      return Math.min(84, 65 + Math.round((bigramHits / qBigrams.length) * 19));
+    }
+  }
+
+  // Token-level %LIKE% + 1-char typo tolerance
+  let matchedWeight = 0;
+  for (const qw of qWords) {
+    const isLike = tWords.some(
+      (tw) => tw === qw || tw.includes(qw) || qw.includes(tw)
+    );
+    if (isLike) {
+      matchedWeight += 1;
+    } else if (qw.length >= 4) {
+      const isNear = tWords.some(
+        (tw) => tw.length >= 4 && levenshteinDist(qw, tw) <= 1
+      );
+      if (isNear) matchedWeight += 0.75;
+    }
+  }
+
+  const ratio = matchedWeight / qWords.length;
+  if (ratio < 0.45) return 0;
+  return Math.round(ratio * 62);
+}
+
 export default function CommunityHub({
   trips,
   publicCommunityTrips = [],
@@ -92,39 +172,67 @@ export default function CommunityHub({
     const addCity = (raw?: string) => {
       const clean = raw?.trim();
       if (!clean) return;
-      const key = normalizeBadgeText(clean);
+      const key = cleanForLike(clean);
+      if (!key) return;
       const existing = map.get(key);
       // Prefer properly capitalized label (e.g. "Đà Lạt" over "Đà lạt")
       if (!existing || (clean !== clean.toLowerCase() && existing === existing.toLowerCase())) {
         map.set(key, clean);
       }
     };
-    for (const r of reviews) addCity(r.destination);
+    // Prioritize user's trip destinations first, then community trips & reviews
     for (const t of trips) addCity(t.destination);
+    for (const t of publicCommunityTrips) addCity(t.destination);
+    for (const r of reviews) addCity(r.destination);
     return Array.from(map.values());
-  }, [trips, reviews]);
+  }, [trips, publicCommunityTrips, reviews]);
 
   const filteredReviews = React.useMemo(() => {
-    const q = normalizeBadgeText(reviewQuery.trim());
-    const cityNorm =
-      reviewCityFilter === "all" ? "" : normalizeBadgeText(reviewCityFilter);
+    const q = reviewQuery.trim();
+    const cityFilter = reviewCityFilter === "all" ? "" : reviewCityFilter;
 
-    return reviews.filter((r) => {
-      if (reviewOnlyPhoto && !r.photoUrl) return false;
-      if (cityNorm) {
-        const destNorm = normalizeBadgeText(`${r.destination} ${r.placeName}`);
-        if (!destNorm.includes(cityNorm) && !cityNorm.includes(destNorm)) {
-          return false;
-        }
+    const scored: { review: WandrReview; score: number }[] = [];
+
+    for (const r of reviews) {
+      if (reviewOnlyPhoto && !r.photoUrl) continue;
+
+      let totalScore = 0;
+
+      if (cityFilter) {
+        // Match against destination first (higher weight), then placeName + comment
+        const destScore = scoreLikeSimilarity(cityFilter, r.destination);
+        const placeScore = scoreLikeSimilarity(
+          cityFilter,
+          `${r.destination} ${r.placeName}`
+        );
+        const bestCityScore = Math.max(destScore, placeScore);
+        if (bestCityScore <= 0) continue;
+        totalScore += bestCityScore * 1.4;
       }
+
       if (q) {
-        const hay = normalizeBadgeText(
+        const titleDestScore = scoreLikeSimilarity(
+          q,
+          `${r.placeName} ${r.destination}`
+        );
+        const fullScore = scoreLikeSimilarity(
+          q,
           `${r.placeName} ${r.destination} ${r.comment} ${r.authorName} ${r.badgeLabel || ""}`
         );
-        if (!hay.includes(q)) return false;
+        const bestQueryScore = Math.max(titleDestScore * 1.2, fullScore);
+        if (bestQueryScore <= 0) continue;
+        totalScore += bestQueryScore;
       }
-      return true;
-    });
+
+      scored.push({ review: r, score: totalScore });
+    }
+
+    // When filtering by city or search query, sort by closest %LIKE% similarity first
+    if (cityFilter || q) {
+      scored.sort((a, b) => b.score - a.score);
+    }
+
+    return scored.map((item) => item.review);
   }, [reviews, reviewQuery, reviewCityFilter, reviewOnlyPhoto]);
   const [badgeFilter, setBadgeFilter] = useState<
     "all" | "unlocked" | "vietnam" | "world"
@@ -226,8 +334,8 @@ export default function CommunityHub({
 
   const matchesCommFilter = React.useCallback(
     (title: string, dest: string, daysCount: number) => {
-      const q = normalizeBadgeText(commTripQuery.trim());
-      if (q && !normalizeBadgeText(`${title} ${dest}`).includes(q)) {
+      const q = commTripQuery.trim();
+      if (q && scoreLikeSimilarity(q, `${title} ${dest}`) <= 0) {
         return false;
       }
       if (commDaysFilter === "short" && daysCount > 2) return false;
