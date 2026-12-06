@@ -26,7 +26,6 @@ import ConfettiBurst from "@/components/ConfettiBurst";
 import {
   analyzeTripAlerts,
   estimateTravelMin,
-  formatCompactVND,
   getDayTotalDistance,
   getDistanceKm,
   optimizeDayStops,
@@ -190,7 +189,7 @@ export default function PlannerBoard({
       lat,
       lng,
       openHours: "08:00 - 21:00",
-      estimatedCost: 80000,
+      estimatedCost: 0,
       durationMin: 75,
       ratingGoogle: 4.5,
       ratingWandr: 4.6,
@@ -539,11 +538,6 @@ export default function PlannerBoard({
                                 />
                                 · {stop.durationMin}p
                               </label>
-                              <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-medium">
-                                {stop.estimatedCost === 0
-                                  ? "Miễn phí"
-                                  : formatCompactVND(stop.estimatedCost)}
-                              </span>
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-medium">
                                 <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
                                 GG {stop.ratingGoogle} · ViVu {stop.ratingWandr}
