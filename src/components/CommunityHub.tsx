@@ -86,14 +86,20 @@ export default function CommunityHub({
   const [reviewOnlyPhoto, setReviewOnlyPhoto] = useState(false);
 
   const reviewCityOptions = React.useMemo(() => {
-    const set = new Set<string>();
-    for (const t of trips) {
-      if (t.destination?.trim()) set.add(t.destination.trim());
-    }
-    for (const r of reviews) {
-      if (r.destination?.trim()) set.add(r.destination.trim());
-    }
-    return Array.from(set);
+    const map = new Map<string, string>();
+    const addCity = (raw?: string) => {
+      const clean = raw?.trim();
+      if (!clean) return;
+      const key = normalizeBadgeText(clean);
+      const existing = map.get(key);
+      // Prefer properly capitalized label (e.g. "Đà Lạt" over "Đà lạt")
+      if (!existing || (clean !== clean.toLowerCase() && existing === existing.toLowerCase())) {
+        map.set(key, clean);
+      }
+    };
+    for (const r of reviews) addCity(r.destination);
+    for (const t of trips) addCity(t.destination);
+    return Array.from(map.values());
   }, [trips, reviews]);
 
   const filteredReviews = React.useMemo(() => {
