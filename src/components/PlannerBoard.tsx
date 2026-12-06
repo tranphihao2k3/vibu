@@ -19,6 +19,7 @@ import {
   Star,
   Trash2,
   Wand2,
+  X,
 } from "lucide-react";
 import { PlaceCandidate, RouteMode, Stop, Trip } from "@/types/wandr";
 import ConfettiBurst from "@/components/ConfettiBurst";
@@ -188,6 +189,23 @@ export default function PlannerBoard({
     onSelectDay(trip.days.length);
   };
 
+  const handleRemoveDay = (dayIdx: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (trip.days.length <= 1) return;
+    const remaining = trip.days
+      .filter((_, idx) => idx !== dayIdx)
+      .map((d, idx) => ({
+        ...d,
+        dayNumber: idx + 1,
+      }));
+    onUpdateTrip({ ...trip, days: remaining });
+    if (selectedDayIdx >= remaining.length) {
+      onSelectDay(Math.max(0, remaining.length - 1));
+    } else if (dayIdx < selectedDayIdx) {
+      onSelectDay(selectedDayIdx - 1);
+    }
+  };
+
   const handleChangeStopTime = (stopId: string, nextTime: string) => {
     if (!currentDay) return;
     updateCurrentDayStops(
@@ -247,11 +265,15 @@ export default function PlannerBoard({
         {trip.days.map((day, idx) => {
           const active = idx === selectedDayIdx;
           return (
-            <button
+            <div
               key={day.id}
-              type="button"
               onClick={() => onSelectDay(idx)}
-              className={`shrink-0 px-4 py-2 rounded-xl text-xs font-semibold transition-colors border cursor-pointer flex items-center gap-2 ${
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") onSelectDay(idx);
+              }}
+              className={`shrink-0 pl-3.5 pr-2.5 py-2 rounded-xl text-xs font-semibold transition-colors border cursor-pointer flex items-center gap-2 ${
                 active
                   ? "bg-slate-900 text-white border-slate-900"
                   : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
@@ -265,7 +287,21 @@ export default function PlannerBoard({
               <span className={active ? "text-slate-300" : "text-slate-400"}>
                 ({day.stops.length})
               </span>
-            </button>
+              {trip.days.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => handleRemoveDay(idx, e)}
+                  title={`Xoá Ngày ${day.dayNumber}`}
+                  className={`p-0.5 rounded-full transition-colors cursor-pointer ${
+                    active
+                      ? "text-slate-300 hover:text-white hover:bg-white/15"
+                      : "text-slate-400 hover:text-red-600 hover:bg-red-50"
+                  }`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           );
         })}
         <button
