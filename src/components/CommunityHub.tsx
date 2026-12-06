@@ -246,10 +246,40 @@ export default function CommunityHub({
     return [...mappedCustom, ...TRAVEL_BADGES];
   }, [customBadges]);
 
-  const selectableLocationBadges = React.useMemo(
-    () => allBadges.filter((b) => b.group !== "achievement"),
-    [allBadges]
-  );
+  const selectableLocationBadges = React.useMemo(() => {
+    const destNorm = normalizeBadgeText(destination.trim());
+    if (!destNorm) return [];
+
+    return allBadges.filter((b) => {
+      if (b.group === "achievement") return false;
+      const locNorm = normalizeBadgeText(b.location);
+      const kwMatch = (b.keywords || []).some((kw) => {
+        const k = normalizeBadgeText(kw);
+        return k.length > 0 && (destNorm.includes(k) || k.includes(destNorm));
+      });
+      const locMatch = destNorm.includes(locNorm) || locNorm.includes(destNorm);
+      return kwMatch || locMatch;
+    });
+  }, [allBadges, destination]);
+
+  // Auto-sync selectedBadgeId when user changes destination city
+  React.useEffect(() => {
+    if (!destination.trim()) {
+      setSelectedBadgeId("");
+      return;
+    }
+    const stillValid = selectableLocationBadges.some(
+      (b) => b.id === selectedBadgeId
+    );
+    if (!stillValid) {
+      // Auto-pick if there is exactly 1 matching badge for this city, otherwise reset
+      setSelectedBadgeId(
+        selectableLocationBadges.length === 1
+          ? selectableLocationBadges[0].id
+          : ""
+      );
+    }
+  }, [destination, selectableLocationBadges, selectedBadgeId]);
 
   const filteredPickerBadges = React.useMemo(() => {
     const q = normalizeBadgeText(badgeSearchQuery.trim());
@@ -460,26 +490,45 @@ export default function CommunityHub({
                 />
               </div>
 
-              {/* Searchable Badge Picker to unlock exact badge */}
+              {/* Badge Picker strictly linked to selected City/Destination */}
               <div className="relative">
                 <button
                   type="button"
+                  disabled={!destination.trim() || selectableLocationBadges.length === 0}
                   onClick={() => setBadgePickerOpen((v) => !v)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EEF2FF]/60 hover:bg-[#EEF2FF] border border-indigo-200/80 text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EEF2FF]/60 hover:bg-[#EEF2FF] disabled:bg-zinc-50 disabled:border-zinc-200 disabled:cursor-not-allowed border border-indigo-200/80 text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <Award className="w-4 h-4 text-[#5B5CE6] shrink-0" />
-                    <span className="truncate font-bold text-zinc-800">
-                      {selectedBadgeObj
+                    <Award
+                      className={`w-4 h-4 shrink-0 ${
+                        selectableLocationBadges.length > 0
+                          ? "text-[#5B5CE6]"
+                          : "text-zinc-400"
+                      }`}
+                    />
+                    <span
+                      className={`truncate font-bold ${
+                        selectableLocationBadges.length > 0
+                          ? "text-zinc-800"
+                          : "text-zinc-400 font-medium"
+                      }`}
+                    >
+                      {!destination.trim()
+                        ? "Chọn Thành phố trước để xem huy hiệu của địa điểm đó"
+                        : selectableLocationBadges.length === 0
+                        ? `Chưa có huy hiệu riêng cho ${destination}`
+                        : selectedBadgeObj
                         ? `${selectedBadgeObj.emoji} Mở khoá: ${selectedBadgeObj.title} (${selectedBadgeObj.location})`
-                        : "Chọn Huy hiệu địa danh muốn mở khoá kèm bài review..."}
+                        : `Chọn Huy hiệu tại ${destination} (${selectableLocationBadges.length} huy hiệu)`}
                     </span>
                   </span>
-                  <ChevronDown
-                    className={`w-4 h-4 text-[#5B5CE6] shrink-0 transition-transform ${
-                      badgePickerOpen ? "rotate-180" : ""
-                    }`}
-                  />
+                  {selectableLocationBadges.length > 0 && (
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#5B5CE6] shrink-0 transition-transform ${
+                        badgePickerOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  )}
                 </button>
 
                 {badgePickerOpen && (
