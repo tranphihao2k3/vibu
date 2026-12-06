@@ -110,6 +110,10 @@ export default function ViVuAdminPage() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authorizedEmail, setAuthorizedEmail] = useState<string | null>(null);
   const [currentEmail, setCurrentEmail] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [loadingData, setLoadingData] = useState(true);
@@ -333,44 +337,93 @@ export default function ViVuAdminPage() {
   }, []);
 
   // Verify site owner admin privilege before loading admin data
-  useEffect(() => {
-    let cancelled = false;
+  const verifyOwner = useCallback(async () => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthChecking(false);
+      return;
+    }
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+    const email = user?.email || null;
+    let hasDbAdminRole = false;
 
-    async function verifyOwner() {
-      if (!supabase || !isSupabaseConfigured) {
-        if (!cancelled) setAuthChecking(false);
-        return;
-      }
-      const { data } = await supabase.auth.getUser();
-      const user = data.user;
-      const email = user?.email || null;
-      let hasDbAdminRole = false;
-
-      if (user) {
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("role,is_banned")
-          .eq("id", user.id)
-          .single();
-        if (prof && prof.role === "admin" && !prof.is_banned) {
-          hasDbAdminRole = true;
-        }
-      }
-
-      if (!cancelled) {
-        setCurrentEmail(email);
-        if (isAdminEmail(email) || hasDbAdminRole) {
-          setAuthorizedEmail(email || user?.id || "admin");
-        }
-        setAuthChecking(false);
+    if (user) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role,is_banned")
+        .eq("id", user.id)
+        .single();
+      if (prof && prof.role === "admin" && !prof.is_banned) {
+        hasDbAdminRole = true;
       }
     }
 
-    verifyOwner();
-    return () => {
-      cancelled = true;
-    };
+    setCurrentEmail(email);
+    if (isAdminEmail(email) || hasDbAdminRole) {
+      setAuthorizedEmail(email || user?.id || "admin");
+    } else {
+      setAuthorizedEmail(null);
+    }
+    setAuthChecking(false);
   }, []);
+
+  useEffect(() => {
+    verifyOwner();
+    if (!supabase || !isSupabaseConfigured) return;
+    const { data: sub } = supabase.auth.onAuthStateChange(() => {
+      verifyOwner();
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [verifyOwner]);
+
+  const handleAdminGoogleLogin = async () => {
+    if (!supabase) return;
+    setLoginError(null);
+    setLoginLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/admin`,
+        },
+      });
+      if (error) setLoginError(error.message);
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleAdminPasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !loginEmail.trim() || !loginPassword) return;
+    setLoginError(null);
+    setLoginLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (error) {
+        setLoginError(error.message);
+      } else {
+        await verifyOwner();
+      }
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setAuthorizedEmail(null);
+    setCurrentEmail(null);
+    setLoginEmail("");
+    setLoginPassword("");
+    setLoginError(null);
+  };
 
   useEffect(() => {
     if (!authorizedEmail) return;
@@ -814,26 +867,104 @@ export default function ViVuAdminPage() {
   if (!authorizedEmail) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
-        <div className="clean-card rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
-          <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center mx-auto">
-            <Lock className="w-7 h-7" />
-          </div>
-          <div className="space-y-1.5">
+        <div className="clean-card rounded-3xl p-7 sm:p-8 space-y-5 max-w-md w-full bg-white shadow-xl">
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-[#EEF2FF] border border-indigo-200 text-[#5B5CE6] flex items-center justify-center mx-auto">
+              <ShieldCheck className="w-7 h-7" />
+            </div>
             <h1 className="font-display text-xl font-extrabold text-zinc-900">
-              404 · Không tìm thấy trang
+              Đăng nhập ViVu Admin Studio
             </h1>
-            <p className="text-xs text-zinc-600 leading-relaxed">
+            <p className="text-xs text-zinc-500 leading-relaxed">
               {currentEmail
-                ? "Đường dẫn này không tồn tại hoặc tài khoản của bạn không có quyền truy cập."
-                : "Đường dẫn này không tồn tại hoặc yêu cầu đăng nhập tài khoản quản trị."}
+                ? `Tài khoản ${currentEmail} không có quyền quản trị. Hãy đăng xuất và dùng tài khoản Admin.`
+                : "Khu vực dành riêng cho Quản trị viên. Vui lòng đăng nhập bằng tài khoản Admin đã được cấp quyền."}
             </p>
           </div>
-          <Link
-            href="/"
-            className="tactile-btn inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-zinc-900 text-white text-xs font-bold"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Quay lại trang chủ ViVu
-          </Link>
+
+          {currentEmail ? (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={handleAdminLogout}
+                className="tactile-btn w-full py-2.5 px-4 rounded-2xl bg-[#FF6B4A] hover:bg-[#e85a39] text-white text-xs font-bold cursor-pointer"
+              >
+                Đăng xuất &amp; Đổi tài khoản Admin
+              </button>
+              <Link
+                href="/"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Quay lại trang chủ ViVu
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <button
+                type="button"
+                disabled={loginLoading || !isSupabaseConfigured}
+                onClick={handleAdminGoogleLogin}
+                className="tactile-btn w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <span className="text-base">G</span>
+                <span>Đăng nhập nhanh bằng Google Admin</span>
+              </button>
+
+              <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                <div className="h-px bg-zinc-200 flex-1" />
+                <span>hoặc Email &amp; Mật khẩu</span>
+                <div className="h-px bg-zinc-200 flex-1" />
+              </div>
+
+              <form onSubmit={handleAdminPasswordLogin} className="space-y-2.5">
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="Email tài khoản Admin..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Mật khẩu..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+                {loginError && (
+                  <p className="text-[11px] font-semibold text-red-600">
+                    ⚠️ {loginError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={loginLoading || !isSupabaseConfigured}
+                  className="tactile-btn w-full py-2.5 px-4 rounded-2xl bg-[#5B5CE6] hover:bg-[#4A4BD4] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {loginLoading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang đăng nhập...
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" /> Đăng nhập vào Admin Studio
+                    </>
+                  )}
+                </button>
+              </form>
+
+              <div className="text-center pt-1">
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-900"
+                >
+                  <ArrowLeft className="w-3 h-3" /> Quay lại trang chủ ViVu
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -870,6 +1001,13 @@ export default function ViVuAdminPage() {
                 }`}
               />
               Làm mới
+            </button>
+            <button
+              type="button"
+              onClick={handleAdminLogout}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold cursor-pointer transition-colors"
+            >
+              Đăng xuất
             </button>
             <Link
               href="/"
