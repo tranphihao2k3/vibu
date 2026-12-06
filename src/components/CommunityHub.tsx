@@ -38,6 +38,7 @@ import { formatCompactVND } from "@/lib/routeUtils";
 
 interface CommunityHubProps {
   trips: Trip[];
+  publicCommunityTrips?: Trip[];
   reviews: WandrReview[];
   curatedTrips?: CuratedTripRow[];
   customBadges?: CustomBadgeRow[];
@@ -54,6 +55,7 @@ interface CommunityHubProps {
 
 export default function CommunityHub({
   trips,
+  publicCommunityTrips = [],
   reviews,
   curatedTrips = [],
   customBadges = [],
@@ -211,10 +213,16 @@ export default function CommunityHub({
     onCloneTrip(cloned);
   };
 
-  const publishedUserTrips = React.useMemo(
-    () => trips.filter((t) => t.isPublished),
-    [trips]
-  );
+  const publishedUserTrips = React.useMemo(() => {
+    const map = new Map<string, Trip>();
+    for (const t of publicCommunityTrips) {
+      if (t.isPublished) map.set(t.id, t);
+    }
+    for (const t of trips) {
+      if (t.isPublished) map.set(t.id, t);
+    }
+    return Array.from(map.values());
+  }, [publicCommunityTrips, trips]);
 
   const matchesCommFilter = React.useCallback(
     (title: string, dest: string, daysCount: number) => {

@@ -53,7 +53,7 @@ import {
 import {
   deleteTripFromCloud,
   fetchReviewsFromCloud,
-  fetchTripsFromCloud,
+  fetchTripsByAccount,
   upsertReviewToCloud,
   upsertTripToCloud,
 } from "@/lib/wandrStorage";
@@ -67,7 +67,7 @@ type TabId =
   | "group"
   | "tripmode";
 
-const STORAGE_KEY = "wandr_trips_v3";
+const STORAGE_PREFIX = "vivu_trips_account_";
 const REVIEWS_STORAGE_KEY = "wandr_reviews_v1";
 
 const TRIP_CARD_PASTELS = [
@@ -78,11 +78,12 @@ const TRIP_CARD_PASTELS = [
 
 export default function WandrHomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("explore");
-  const [trips, setTrips] = useState<Trip[]>(INITIAL_TRIPS);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [communityTrips, setCommunityTrips] = useState<Trip[]>([]);
   const [reviews, setReviews] = useState<WandrReview[]>(
     isSupabaseConfigured ? [] : INITIAL_REVIEWS
   );
-  const [activeTripId, setActiveTripId] = useState<string>(INITIAL_TRIPS[0].id);
+  const [activeTripId, setActiveTripId] = useState<string>("");
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(0);
   const [selectedPin, setSelectedPin] = useState<DestinationPin | null>(
     DESTINATION_PINS[0]
@@ -127,17 +128,12 @@ export default function WandrHomePage() {
     });
   }, [trips, tripSearch, tripFilter]);
 
-  // 1. Hydrate local cache + Supabase Cloud + Realtime subscription
+  const getAccountStorageKey = (uid?: string | null) =>
+    `${STORAGE_PREFIX}${uid || "guest"}`;
+
+  // 1. Auth listener + Public Reviews, Ads, Curated Trips, Badges & Realtime
   useEffect(() => {
     try {
-      const savedTrips = localStorage.getItem(STORAGE_KEY);
-      if (savedTrips) {
-        const parsed = JSON.parse(savedTrips) as Trip[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setTrips(parsed);
-          setActiveTripId(parsed[0].id);
-        }
-      }
       const savedReviews = localStorage.getItem(REVIEWS_STORAGE_KEY);
       if (savedReviews) {
         const parsedRev = JSON.parse(savedReviews) as WandrReview[];
@@ -149,9 +145,21 @@ export default function WandrHomePage() {
       // Ignore storage errors
     }
 
-    if (!supabase || !isSupabaseConfigured) return;
+    if (!supabase || !isSupabaseConfigured) {
+      try {
+        const guestSaved = localStorage.getItem(getAccountStorageKey(null));
+        const list = guestSaved
+          ? (JSON.parse(guestSaved) as Trip[])
+          : INITIAL_TRIPS;
+        setTrips(list);
+        setActiveTripId(list[0]?.id || "");
+      } catch {
+        setTrips(INITIAL_TRIPS);
+        setActiveTripId(INITIAL_TRIPS[0].id);
+      }
+      return;
+    }
 
-    // Auth state listener + create profile row once (don't overwrite custom edits)
     const syncProfile = async (u: User | null) => {
       setAuthUser(u);
       if (u && supabase) {
@@ -188,43 +196,106 @@ export default function WandrHomePage() {
       syncProfile(session?.user ?? null);
     });
 
-    // Fetch cloud data
-    fetchTripsFromCloud().then((cloudTrips) => {
-      if (cloudTrips && cloudTrips.length > 0) {
-        setTrips(cloudTrips);
-        setActiveTripId((prev) =>
-          cloudTrips.some((t) => t.id === prev) ? prev : cloudTrips[0].id
-        );
-      }
-    });
-
     fetchReviewsFromCloud().then((cloudReviews) => {
-      if (cloudReviews && cloudReviews.length > 0) {
+      if (cloudReviews) {
         setReviews(cloudReviews);
       }
     });
 
-    // Fetch Admin-published Ads, Curated Official Trips, Custom Badges & Global Announcement
     fetchActiveAds().then(setActiveAds);
     fetchActiveCuratedTrips().then(setCuratedTrips);
     fetchActiveBadges().then(setCustomBadges);
     fetchSiteSettings().then(setSiteSettings);
 
-    // Supabase Realtime subscription for collaborative trip & review updates
+    return () => {
+      authSub.unsubscribe();
+    };
+  }, []);
+
+  // 2. Account-scoped Trips Hydration + Supabase Realtime (re-runs whenever user logs in/out)
+  useEffect(() => {
+    const uid = authUser?.id || null;
+    const localKey = getAccountStorageKey(uid);
+
+    // Load account-specific local cache immediately
+    try {
+      const saved = localStorage.getItem(localKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Trip[];
+        if (Array.isArray(parsed)) {
+          setTrips(parsed);
+          setActiveTripId(parsed[0]?.id || "");
+        }
+      } else if (!uid && !isSupabaseConfigured) {
+        setTrips(INITIAL_TRIPS);
+        setActiveTripId(INITIAL_TRIPS[0].id);
+      } else {
+        setTrips([]);
+        setActiveTripId("");
+      }
+    } catch {
+      setTrips([]);
+      setActiveTripId("");
+    }
+
+    if (!supabase || !isSupabaseConfigured) return;
+
+    let cancelled = false;
+    fetchTripsByAccount(uid).then((res) => {
+      if (!res || cancelled) return;
+      setTrips(res.myTrips);
+      setCommunityTrips(res.communityTrips);
+      setActiveTripId((prev) =>
+        res.myTrips.some((t) => t.id === prev) ? prev : res.myTrips[0]?.id || ""
+      );
+      try {
+        localStorage.setItem(localKey, JSON.stringify(res.myTrips));
+      } catch {
+        // Ignore
+      }
+    });
+
     const channel = supabase
-      .channel("wandr-realtime-sync")
+      .channel(`vivu-realtime-${uid || "guest"}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "wandr_trips" },
         (payload) => {
-          const nextTrip = (payload.new as { data?: Trip })?.data;
+          const row = payload.new as {
+            owner_id?: string | null;
+            is_public?: boolean;
+            data?: Trip;
+          };
+          const nextTrip = row?.data;
           if (!nextTrip?.id) return;
-          setTrips((prev) => {
-            const exists = prev.some((t) => t.id === nextTrip.id);
-            return exists
-              ? prev.map((t) => (t.id === nextTrip.id ? nextTrip : t))
-              : [nextTrip, ...prev];
-          });
+
+          const belongsToMe = Boolean(
+            uid &&
+              (row.owner_id === uid ||
+                nextTrip.members?.some((m) => m.id === uid))
+          );
+
+          if (belongsToMe) {
+            setTrips((prev) => {
+              const exists = prev.some((t) => t.id === nextTrip.id);
+              return exists
+                ? prev.map((t) => (t.id === nextTrip.id ? nextTrip : t))
+                : [nextTrip, ...prev];
+            });
+          }
+
+          if (row.is_public && nextTrip.isPublished) {
+            setCommunityTrips((prev) => {
+              const exists = prev.some((t) => t.id === nextTrip.id);
+              return exists
+                ? prev.map((t) => (t.id === nextTrip.id ? nextTrip : t))
+                : [nextTrip, ...prev];
+            });
+          } else {
+            setCommunityTrips((prev) =>
+              prev.filter((t) => t.id !== nextTrip.id)
+            );
+          }
         }
       )
       .on(
@@ -244,15 +315,18 @@ export default function WandrHomePage() {
       .subscribe();
 
     return () => {
-      authSub.unsubscribe();
+      cancelled = true;
       supabase?.removeChannel(channel);
     };
-  }, []);
+  }, [authUser?.id]);
 
   const persistTrips = (next: Trip[], changedTrip?: Trip) => {
     setTrips(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(
+        getAccountStorageKey(authUser?.id),
+        JSON.stringify(next)
+      );
     } catch {
       // Ignore storage quota errors
     }
@@ -319,7 +393,10 @@ export default function WandrHomePage() {
     const remaining = trips.filter((t) => t.id !== tripId);
     setTrips(remaining);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+      localStorage.setItem(
+        getAccountStorageKey(authUser?.id),
+        JSON.stringify(remaining)
+      );
     } catch {
       // Ignore
     }
@@ -1006,6 +1083,7 @@ export default function WandrHomePage() {
               </div>
               <CommunityHub
                 trips={trips}
+                publicCommunityTrips={communityTrips}
                 reviews={reviews}
                 curatedTrips={curatedTrips}
                 customBadges={customBadges}

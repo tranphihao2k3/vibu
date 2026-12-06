@@ -1,17 +1,52 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
 import { Trip, WandrReview } from "@/types/wandr";
 
-export async function fetchTripsFromCloud(): Promise<Trip[] | null> {
+interface CloudTripRow {
+  id: string;
+  owner_id: string | null;
+  is_public: boolean;
+  data: Trip;
+}
+
+export async function fetchTripsByAccount(userId?: string | null): Promise<{
+  myTrips: Trip[];
+  communityTrips: Trip[];
+} | null> {
   if (!supabase || !isSupabaseConfigured) return null;
   try {
     const { data, error } = await supabase
       .from("wandr_trips")
-      .select("data")
+      .select("id,owner_id,is_public,data")
       .order("updated_at", { ascending: false })
-      .limit(30);
+      .limit(80);
 
     if (error || !data) return null;
-    return data.map((row) => row.data as Trip);
+
+    const rows = data as CloudTripRow[];
+    const myTrips: Trip[] = [];
+    const communityTrips: Trip[] = [];
+
+    for (const row of rows) {
+      const trip = row.data;
+      if (!trip?.id) continue;
+
+      const isOwner = Boolean(userId && row.owner_id === userId);
+      const isMember = Boolean(
+        userId &&
+          Array.isArray(trip.members) &&
+          trip.members.some((m) => m.id === userId)
+      );
+
+      if (isOwner || isMember) {
+        myTrips.push(trip);
+      }
+
+      if (row.is_public && trip.isPublished) {
+        communityTrips.push(trip);
+      }
+    }
+
+    return { myTrips, communityTrips };
   } catch {
     return null;
   }
