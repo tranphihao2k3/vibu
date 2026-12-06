@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   List,
   Map as MapIcon,
+  MoreHorizontal,
   Navigation,
   Plus,
   Search,
@@ -90,6 +91,7 @@ export default function WandrHomePage() {
   );
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [modalPin, setModalPin] = useState<DestinationPin | null>(null);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [headerAvatarFailed, setHeaderAvatarFailed] = useState(false);
@@ -1117,34 +1119,112 @@ export default function WandrHomePage() {
         </AnimatePresence>
       </main>
 
-      {/* Mobile / Tablet Scrollable Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-3 left-3 right-3 z-40 rounded-3xl bg-white/95 backdrop-blur-xl border border-zinc-200/80 p-1.5 flex items-center gap-1 overflow-x-auto shadow-xl">
-        {NAV_ITEMS.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`relative shrink-0 px-3 py-2 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
-                active ? "text-white" : "text-zinc-500"
-              }`}
+      {/* Mobile / Tablet Bottom Navigation (5 crisp buttons, zero clipping) */}
+      <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40">
+        <AnimatePresence>
+          {mobileMoreOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.16 }}
+              className="mb-2 rounded-3xl bg-white/98 backdrop-blur-xl border border-zinc-200/90 p-2 grid grid-cols-3 gap-1.5 shadow-2xl"
             >
-              {active && (
-                <motion.div
-                  layoutId="wandr-mobile-pill"
-                  transition={{ type: "spring", stiffness: 420, damping: 28 }}
-                  className="absolute inset-0 rounded-2xl bg-zinc-900"
-                />
-              )}
-              <span className="relative z-10 flex flex-col items-center gap-0.5">
-                {item.icon}
-                <span>{item.label}</span>
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+              {NAV_ITEMS.slice(4).map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMoreOpen(false);
+                    }}
+                    className={`py-2.5 px-2 rounded-2xl flex flex-col items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? "bg-zinc-900 text-white"
+                        : "bg-zinc-50 text-zinc-700 hover:bg-[#EEF2FF] hover:text-[#5B5CE6]"
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <nav className="rounded-3xl bg-white/95 backdrop-blur-xl border border-zinc-200/80 p-1.5 grid grid-cols-5 gap-1 shadow-xl">
+          {NAV_ITEMS.slice(0, 4).map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMoreOpen(false);
+                }}
+                className={`relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                  active ? "text-white" : "text-zinc-500"
+                }`}
+              >
+                {active && (
+                  <motion.div
+                    layoutId="wandr-mobile-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                    className="absolute inset-0 rounded-2xl bg-zinc-900"
+                  />
+                )}
+                <span className="relative z-10 flex flex-col items-center gap-0.5">
+                  {item.icon}
+                  <span className="truncate max-w-full">{item.label}</span>
+                </span>
+              </button>
+            );
+          })}
+
+          {/* 5th Button: More (Nhóm · Cộng đồng · Trip Mode) */}
+          {(() => {
+            const isMoreActive =
+              activeTab === "group" ||
+              activeTab === "community" ||
+              activeTab === "tripmode";
+            return (
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen((v) => !v)}
+                className={`relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                  isMoreActive || mobileMoreOpen
+                    ? "text-white"
+                    : "text-zinc-500"
+                }`}
+              >
+                {(isMoreActive || mobileMoreOpen) && (
+                  <motion.div
+                    layoutId="wandr-mobile-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                    className="absolute inset-0 rounded-2xl bg-[#5B5CE6]"
+                  />
+                )}
+                <span className="relative z-10 flex flex-col items-center gap-0.5">
+                  <MoreHorizontal className="w-3.5 h-3.5" />
+                  <span>
+                    {activeTab === "group"
+                      ? "Nhóm"
+                      : activeTab === "community"
+                      ? "Cộng đồng"
+                      : activeTab === "tripmode"
+                      ? "Trip Mode"
+                      : "Thêm"}
+                  </span>
+                </span>
+              </button>
+            );
+          })()}
+        </nav>
+      </div>
 
       {/* Create Trip Modal */}
       <CreateTripModal
