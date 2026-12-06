@@ -4,11 +4,14 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import {
   Award,
+  Check,
   Copy,
   Flame,
   Heart,
   ImagePlus,
+  Lock,
   Plus,
+  Share2,
   Sparkles,
   Star,
   X,
@@ -18,6 +21,11 @@ import ConfettiBurst from "@/components/ConfettiBurst";
 import CitySearchSelect from "@/components/CitySearchSelect";
 import { COMMUNITY_TEMPLATES } from "@/data/communityData";
 import {
+  evaluateUnlockedBadges,
+  TRAVEL_BADGES,
+  TravelBadge,
+} from "@/data/badgesData";
+import {
   CuratedTripRow,
   incrementCuratedTripClones,
 } from "@/lib/adminServices";
@@ -25,6 +33,7 @@ import { CommunityTripTemplate, Trip, WandrReview } from "@/types/wandr";
 import { formatCompactVND } from "@/lib/routeUtils";
 
 interface CommunityHubProps {
+  trips: Trip[];
   reviews: WandrReview[];
   curatedTrips?: CuratedTripRow[];
   currentUserName: string;
@@ -38,6 +47,7 @@ interface CommunityHubProps {
 }
 
 export default function CommunityHub({
+  trips,
   reviews,
   curatedTrips = [],
   currentUserName,
@@ -51,6 +61,10 @@ export default function CommunityHub({
 }: CommunityHubProps) {
   const [confettiKey, setConfettiKey] = useState(0);
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [badgeFilter, setBadgeFilter] = useState<
+    "all" | "unlocked" | "vietnam" | "world"
+  >("all");
+  const [copiedPassport, setCopiedPassport] = useState(false);
 
   // New Review Form State
   const [placeName, setPlaceName] = useState("");
@@ -201,36 +215,49 @@ export default function CommunityHub({
     setShowReviewForm(false);
   };
 
-  const realBadges = [
-    {
-      emoji: "🗺️",
-      title: "Chủ kèo thực thụ",
-      desc: `${tripsCount} chuyến đi đã tạo`,
-      unlocked: tripsCount >= 1,
-      bg: "bg-[#EEF2FF] border-indigo-200/70",
-    },
-    {
-      emoji: "✅",
-      title: "Check-in chăm chỉ",
-      desc: `${completedStopsCount} điểm đã ghé`,
-      unlocked: completedStopsCount >= 1,
-      bg: "bg-[#ECFDF5] border-emerald-200/70",
-    },
-    {
-      emoji: "💸",
-      title: "Sòng phẳng",
-      desc: `${expensesCount} khoản chi đã ghi`,
-      unlocked: expensesCount >= 1,
-      bg: "bg-[#FFF4EE] border-orange-200/70",
-    },
-    {
-      emoji: "✍️",
-      title: "Reviewer có tâm",
-      desc: `${reviews.length} review cộng đồng`,
-      unlocked: reviews.length >= 1,
-      bg: "bg-[#FEFCE8] border-amber-200/70",
-    },
-  ];
+  const unlockedSet = React.useMemo(
+    () =>
+      evaluateUnlockedBadges(
+        trips,
+        reviews,
+        completedStopsCount,
+        expensesCount
+      ),
+    [trips, reviews, completedStopsCount, expensesCount]
+  );
+
+  const unlockedCount = unlockedSet.size;
+  const badgePct = Math.round((unlockedCount / TRAVEL_BADGES.length) * 100);
+
+  const visibleBadges = React.useMemo(() => {
+    const list = TRAVEL_BADGES.filter((b: TravelBadge) => {
+      if (badgeFilter === "unlocked") return unlockedSet.has(b.id);
+      if (badgeFilter === "vietnam") return b.group === "vietnam";
+      if (badgeFilter === "world") return b.group === "world";
+      return true;
+    });
+    // Sort unlocked badges first so user sees their collection right on top
+    return [...list].sort(
+      (a, b) => Number(unlockedSet.has(b.id)) - Number(unlockedSet.has(a.id))
+    );
+  }, [badgeFilter, unlockedSet]);
+
+  const handleShareBadges = async () => {
+    const unlockedList = TRAVEL_BADGES.filter((b) => unlockedSet.has(b.id));
+    const badgeLine =
+      unlockedList.length > 0
+        ? unlockedList.map((b) => `${b.emoji} ${b.title}`).join(" · ")
+        : "Đang bắt đầu hành trình chinh phục!";
+    const text = `🛂 Hộ chiếu Huy hiệu ViVu của ${currentUserName}\n🏆 Đã mở khoá ${unlockedCount}/${TRAVEL_BADGES.length} huy hiệu (${badgePct}%)\n✨ Bộ sưu tập: ${badgeLine}\n#ViVu #TravelPassport`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ignore
+    }
+    setCopiedPassport(true);
+    setConfettiKey((k) => k + 1);
+    setTimeout(() => setCopiedPassport(false), 2400);
+  };
 
   return (
     <div className="space-y-7">
@@ -613,25 +640,101 @@ export default function CommunityHub({
             </div>
           </div>
 
-          <div className="clean-card rounded-3xl p-5 space-y-3">
-            <h3 className="font-display text-sm font-extrabold text-zinc-900 flex items-center gap-1.5">
-              <Award className="w-4 h-4 text-[#5B5CE6]" /> Huy hiệu đã mở khoá
-            </h3>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {realBadges.map((b) => (
-                <div
-                  key={b.title}
-                  className={`p-3 rounded-2xl border ${
-                    b.unlocked
-                      ? b.bg
-                      : "bg-zinc-50 border-zinc-200/60 opacity-50 grayscale"
+          <div className="clean-card rounded-3xl p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-extrabold text-zinc-900 flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-[#5B5CE6]" /> Bộ sưu tập Huy hiệu
+                </h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Đã mở khoá <strong className="text-[#5B5CE6]">{unlockedCount}/{TRAVEL_BADGES.length}</strong> ({badgePct}%)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleShareBadges}
+                className="tactile-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FF6B4A] text-white text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                {copiedPassport ? (
+                  <>
+                    <Check className="w-3 h-3" /> Đã copy!
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3 h-3" /> Khoe ngay
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Collection progress bar */}
+            <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#FF6B4A] via-[#5B5CE6] to-[#10B981] transition-all duration-500"
+                style={{ width: `${badgePct}%` }}
+              />
+            </div>
+
+            {/* Badge filter pills */}
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {[
+                { id: "all", label: "Tất cả" },
+                { id: "unlocked", label: `Đã mở (${unlockedCount})` },
+                { id: "vietnam", label: "🇻🇳 Việt Nam" },
+                { id: "world", label: "🌍 Quốc tế" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() =>
+                    setBadgeFilter(
+                      f.id as "all" | "unlocked" | "vietnam" | "world"
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer ${
+                    badgeFilter === f.id
+                      ? "bg-zinc-900 text-white"
+                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                   }`}
                 >
-                  <div className="text-lg">{b.emoji}</div>
-                  <div className="font-bold text-zinc-900 mt-1">{b.title}</div>
-                  <div className="text-[10px] text-zinc-500">{b.desc}</div>
-                </div>
+                  {f.label}
+                </button>
               ))}
+            </div>
+
+            {/* Scrollable Badges Grid */}
+            <div className="grid grid-cols-2 gap-2 text-xs max-h-[380px] overflow-y-auto pr-1">
+              {visibleBadges.map((b) => {
+                const isUnlocked = unlockedSet.has(b.id);
+                return (
+                  <motion.div
+                    key={b.id}
+                    whileHover={isUnlocked ? { y: -2, scale: 1.02 } : undefined}
+                    className={`p-3 rounded-2xl border relative transition-all ${
+                      isUnlocked
+                        ? `${b.bg} shadow-xs`
+                        : "bg-zinc-50 border-zinc-200/70 opacity-60 grayscale"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <span className="text-xl">{b.emoji}</span>
+                      {isUnlocked ? (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-[9px] font-extrabold text-zinc-700">
+                          {b.rarity}
+                        </span>
+                      ) : (
+                        <Lock className="w-3 h-3 text-zinc-400" />
+                      )}
+                    </div>
+                    <div className="font-bold text-zinc-900 mt-1 leading-tight">
+                      {b.title}
+                    </div>
+                    <div className="text-[10px] text-zinc-500 mt-0.5 leading-snug">
+                      {isUnlocked ? b.location : b.hint}
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           </div>
         </div>

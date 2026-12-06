@@ -811,6 +811,7 @@ export default function WandrHomePage() {
                 <SponsoredAdSlot ads={activeAds} placement="community_banner" />
               </div>
               <CommunityHub
+                trips={trips}
                 reviews={reviews}
                 curatedTrips={curatedTrips}
                 currentUserName={currentUserName}
