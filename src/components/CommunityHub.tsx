@@ -70,6 +70,15 @@ export default function CommunityHub({
   const [confettiKey, setConfettiKey] = useState(0);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [showPublishPicker, setShowPublishPicker] = useState(false);
+
+  // Community Trips Search & Filters
+  const [commTripQuery, setCommTripQuery] = useState("");
+  const [commSourceFilter, setCommSourceFilter] = useState<
+    "all" | "community" | "official" | "starter"
+  >("all");
+  const [commDaysFilter, setCommDaysFilter] = useState<
+    "all" | "short" | "medium" | "long"
+  >("all");
   const [badgeFilter, setBadgeFilter] = useState<
     "all" | "unlocked" | "vietnam" | "world"
   >("all");
@@ -161,6 +170,45 @@ export default function CommunityHub({
     () => trips.filter((t) => t.isPublished),
     [trips]
   );
+
+  const matchesCommFilter = React.useCallback(
+    (title: string, dest: string, daysCount: number) => {
+      const q = normalizeBadgeText(commTripQuery.trim());
+      if (q && !normalizeBadgeText(`${title} ${dest}`).includes(q)) {
+        return false;
+      }
+      if (commDaysFilter === "short" && daysCount > 2) return false;
+      if (commDaysFilter === "medium" && daysCount !== 3) return false;
+      if (commDaysFilter === "long" && daysCount < 4) return false;
+      return true;
+    },
+    [commTripQuery, commDaysFilter]
+  );
+
+  const filteredPublishedUserTrips = React.useMemo(() => {
+    if (commSourceFilter !== "all" && commSourceFilter !== "community") return [];
+    return publishedUserTrips.filter((t) =>
+      matchesCommFilter(t.title, t.destination, t.days.length)
+    );
+  }, [publishedUserTrips, commSourceFilter, matchesCommFilter]);
+
+  const filteredCuratedTrips = React.useMemo(() => {
+    if (commSourceFilter !== "all" && commSourceFilter !== "official") return [];
+    return curatedTrips.filter((r) =>
+      matchesCommFilter(r.title, r.destination, r.days_count)
+    );
+  }, [curatedTrips, commSourceFilter, matchesCommFilter]);
+
+  const filteredStarterTemplates = React.useMemo(() => {
+    if (commSourceFilter !== "all" && commSourceFilter !== "starter") return [];
+    return COMMUNITY_TEMPLATES.filter((tpl) =>
+      matchesCommFilter(
+        tpl.trip.title,
+        tpl.trip.destination,
+        tpl.trip.days.length
+      )
+    );
+  }, [commSourceFilter, matchesCommFilter]);
 
   const handleCloneUserTrip = (src: Trip) => {
     const cloned: Trip = {
@@ -462,9 +510,72 @@ export default function CommunityHub({
           </motion.div>
         )}
 
+        {/* Community Trips Search & Filter Bar */}
+        <div className="clean-card rounded-2xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={commTripQuery}
+              onChange={(e) => setCommTripQuery(e.target.value)}
+              placeholder="Tìm lịch trình theo thành phố, tên chuyến đi..."
+              className="w-full pl-8 pr-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {[
+              { id: "all", label: "Tất cả" },
+              { id: "official", label: "⭐ Chính thức" },
+              { id: "community", label: "🌍 Cộng đồng" },
+              { id: "starter", label: "✨ Gợi ý" },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() =>
+                  setCommSourceFilter(
+                    s.id as "all" | "community" | "official" | "starter"
+                  )
+                }
+                className={`px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer ${
+                  commSourceFilter === s.id
+                    ? "bg-zinc-900 text-white border-zinc-900"
+                    : "bg-white text-zinc-600 border-zinc-200 hover:border-[#5B5CE6]"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+
+            <select
+              value={commDaysFilter}
+              onChange={(e) =>
+                setCommDaysFilter(
+                  e.target.value as "all" | "short" | "medium" | "long"
+                )
+              }
+              className="px-2.5 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-[11px] font-bold text-zinc-700"
+            >
+              <option value="all">Mọi số ngày</option>
+              <option value="short">1–2 ngày</option>
+              <option value="medium">3 ngày</option>
+              <option value="long">4+ ngày</option>
+            </select>
+          </div>
+        </div>
+
+        {filteredPublishedUserTrips.length +
+          filteredCuratedTrips.length +
+          filteredStarterTemplates.length ===
+        0 ? (
+          <div className="clean-card rounded-3xl p-8 text-center text-xs text-zinc-500 border-dashed">
+            Không tìm thấy lịch trình cộng đồng nào khớp bộ lọc.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* User-published Community Trips */}
-          {publishedUserTrips.map((ut) => (
+          {filteredPublishedUserTrips.map((ut) => (
             <TiltCard3D
               key={`pub-${ut.id}`}
               maxTilt={5}
@@ -504,7 +615,7 @@ export default function CommunityHub({
             </TiltCard3D>
           ))}
           {/* Official Trips Curated by Admin */}
-          {curatedTrips.map((row) => (
+          {filteredCuratedTrips.map((row) => (
             <TiltCard3D
               key={row.id}
               maxTilt={5}
@@ -543,7 +654,7 @@ export default function CommunityHub({
             </TiltCard3D>
           ))}
 
-          {COMMUNITY_TEMPLATES.map((tpl, idx) => {
+          {filteredStarterTemplates.map((tpl, idx) => {
             const bgClasses = [
               "from-[#EFF6FF] via-white to-[#F5F8FF] border-sky-200/70",
               "from-[#EEF2FF] via-white to-[#F5F7FF] border-indigo-200/70",
@@ -589,6 +700,7 @@ export default function CommunityHub({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Section 2: Real Cloud Reviews + Real User Stats/Badges */}

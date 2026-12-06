@@ -10,9 +10,12 @@ import {
   CloudOff,
   Compass,
   Globe2,
+  LayoutGrid,
+  List,
   Map as MapIcon,
   Navigation,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   Users,
@@ -93,6 +96,36 @@ export default function WandrHomePage() {
   const [curatedTrips, setCuratedTrips] = useState<CuratedTripRow[]>([]);
   const [customBadges, setCustomBadges] = useState<CustomBadgeRow[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettingsRow | null>(null);
+
+  // Your Trips search, filter & view mode
+  const [tripSearch, setTripSearch] = useState("");
+  const [tripFilter, setTripFilter] = useState<
+    "all" | "published" | "private" | "short" | "long"
+  >("all");
+  const [tripViewMode, setTripViewMode] = useState<"grid" | "list">("grid");
+
+  const filteredMyTrips = React.useMemo(() => {
+    const norm = (s: string) =>
+      s
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .toLowerCase();
+    const q = norm(tripSearch.trim());
+
+    return trips.filter((t) => {
+      if (q) {
+        const hay = norm(`${t.title} ${t.destination} ${t.country}`);
+        if (!hay.includes(q)) return false;
+      }
+      if (tripFilter === "published" && !t.isPublished) return false;
+      if (tripFilter === "private" && t.isPublished) return false;
+      if (tripFilter === "short" && t.days.length > 3) return false;
+      if (tripFilter === "long" && t.days.length <= 3) return false;
+      return true;
+    });
+  }, [trips, tripSearch, tripFilter]);
 
   // 1. Hydrate local cache + Supabase Cloud + Realtime subscription
   useEffect(() => {
@@ -643,73 +676,195 @@ export default function WandrHomePage() {
                 })}
               </div>
 
-              {/* Your Trips Grid */}
+              {/* Your Trips with Search, Filter & Grid/List View */}
               <div className="space-y-3.5 pt-1">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <h2 className="font-display text-lg font-extrabold text-zinc-900">
-                    Chuyến đi của bạn ({trips.length})
+                    Chuyến đi của bạn ({filteredMyTrips.length}/{trips.length})
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("community")}
-                    className="text-xs font-bold text-[#5B5CE6] hover:underline cursor-pointer"
-                  >
-                    Khám phá chuyến đi mẫu →
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 sm:flex-none sm:w-56">
+                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={tripSearch}
+                        onChange={(e) => setTripSearch(e.target.value)}
+                        placeholder="Tìm tên chuyến, thành phố..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-[#5B5CE6]"
+                      />
+                    </div>
+
+                    <div className="inline-flex items-center p-0.5 rounded-xl bg-white border border-zinc-200">
+                      <button
+                        type="button"
+                        onClick={() => setTripViewMode("grid")}
+                        title="Xem dạng Lưới"
+                        className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                          tripViewMode === "grid"
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-500 hover:text-zinc-900"
+                        }`}
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTripViewMode("list")}
+                        title="Xem dạng Danh sách"
+                        className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                          tripViewMode === "list"
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-500 hover:text-zinc-900"
+                        }`}
+                      >
+                        <List className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {trips.map((trip, idx) => (
-                    <TiltCard3D
-                      key={trip.id}
-                      onClick={() => {
-                        setActiveTripId(trip.id);
-                        setSelectedDayIdx(0);
-                        setActiveTab("planner");
-                      }}
-                      className={`group cursor-pointer rounded-3xl p-5 border-[1.5px] shadow-sm hover:shadow-md transition-shadow space-y-3.5 ${
-                        TRIP_CARD_PASTELS[idx % TRIP_CARD_PASTELS.length]
+
+                {/* Filter Pills */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {[
+                    { id: "all", label: "Tất cả" },
+                    { id: "published", label: "🌍 Đang công khai" },
+                    { id: "private", label: "🔒 Riêng tư" },
+                    { id: "short", label: "Ngắn ngày (≤3N)" },
+                    { id: "long", label: "Dài ngày (4N+)" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() =>
+                        setTripFilter(
+                          f.id as
+                            | "all"
+                            | "published"
+                            | "private"
+                            | "short"
+                            | "long"
+                        )
+                      }
+                      className={`px-3 py-1 rounded-full font-bold border transition-colors cursor-pointer ${
+                        tripFilter === f.id
+                          ? "bg-zinc-900 text-white border-zinc-900"
+                          : "bg-white text-zinc-600 border-zinc-200 hover:border-[#5B5CE6]"
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="w-11 h-11 rounded-2xl bg-white border border-zinc-200/70 flex items-center justify-center text-2xl shadow-xs">
-                          {trip.emoji}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-3 py-1 rounded-full bg-white/90 border border-zinc-200/70 text-xs font-bold text-[#5B5CE6]">
-                            {trip.days.length} ngày · {trip.members.length} người
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredMyTrips.length === 0 ? (
+                  <div className="clean-card rounded-3xl p-8 text-center text-xs text-zinc-500 border-dashed">
+                    Không tìm thấy chuyến đi nào khớp bộ lọc hiện tại.
+                  </div>
+                ) : tripViewMode === "list" ? (
+                  <div className="clean-card rounded-3xl divide-y divide-zinc-100 overflow-hidden">
+                    {filteredMyTrips.map((trip) => (
+                      <div
+                        key={trip.id}
+                        onClick={() => {
+                          setActiveTripId(trip.id);
+                          setSelectedDayIdx(0);
+                          setActiveTab("planner");
+                        }}
+                        className="p-4 hover:bg-zinc-50/80 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-10 h-10 rounded-2xl bg-[#FAF8F5] border border-zinc-200/80 flex items-center justify-center text-xl shrink-0">
+                            {trip.emoji}
                           </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-bold text-sm text-zinc-900 truncate">
+                                {trip.title}
+                              </h3>
+                              {trip.isPublished && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">
+                                  Công khai
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 truncate">
+                              {trip.destination} · {trip.days.length} ngày ·{" "}
+                              {trip.days.reduce((s, d) => s + d.stops.length, 0)} điểm ·{" "}
+                              {formatCompactVND(trip.totalBudget)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={(e) => handleDeleteTrip(trip.id, e)}
-                            title="Xoá chuyến đi này"
-                            className="p-1.5 rounded-full bg-white/90 border border-zinc-200/70 text-zinc-400 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
+                            title="Xoá chuyến đi"
+                            className="p-1.5 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                          <ArrowRight className="w-4 h-4 text-zinc-400" />
                         </div>
                       </div>
-                      <div>
-                        <h3 className="font-display font-extrabold text-base text-zinc-900 group-hover:text-[#FF6B4A] transition-colors">
-                          {trip.title}
-                        </h3>
-                        <p className="text-xs text-zinc-600 mt-1">
-                          {trip.destination}, {trip.country} · Ngân sách{" "}
-                          <strong className="text-zinc-900">
-                            {formatCompactVND(trip.totalBudget)}
-                          </strong>
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between pt-3 border-t border-zinc-900/6 text-xs">
-                        <span className="text-zinc-500 font-medium">
-                          {trip.days.reduce((sum, d) => sum + d.stops.length, 0)} điểm dừng
-                        </span>
-                        <span className="font-bold text-zinc-900 inline-flex items-center gap-1 group-hover:translate-x-1 group-hover:text-[#FF6B4A] transition-all">
-                          Mở kế hoạch <ArrowRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-                    </TiltCard3D>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredMyTrips.map((trip, idx) => (
+                      <TiltCard3D
+                        key={trip.id}
+                        onClick={() => {
+                          setActiveTripId(trip.id);
+                          setSelectedDayIdx(0);
+                          setActiveTab("planner");
+                        }}
+                        className={`group cursor-pointer rounded-3xl p-5 border-[1.5px] shadow-sm hover:shadow-md transition-shadow space-y-3.5 ${
+                          TRIP_CARD_PASTELS[idx % TRIP_CARD_PASTELS.length]
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="w-11 h-11 rounded-2xl bg-white border border-zinc-200/70 flex items-center justify-center text-2xl shadow-xs">
+                            {trip.emoji}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-3 py-1 rounded-full bg-white/90 border border-zinc-200/70 text-xs font-bold text-[#5B5CE6]">
+                              {trip.days.length} ngày · {trip.members.length} người
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteTrip(trip.id, e)}
+                              title="Xoá chuyến đi này"
+                              className="p-1.5 rounded-full bg-white/90 border border-zinc-200/70 text-zinc-400 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <h3 className="font-display font-extrabold text-base text-zinc-900 group-hover:text-[#FF6B4A] transition-colors">
+                            {trip.title}
+                          </h3>
+                          <p className="text-xs text-zinc-600 mt-1">
+                            {trip.destination}, {trip.country} · Ngân sách{" "}
+                            <strong className="text-zinc-900">
+                              {formatCompactVND(trip.totalBudget)}
+                            </strong>
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between pt-3 border-t border-zinc-900/6 text-xs">
+                          <span className="text-zinc-500 font-medium">
+                            {trip.days.reduce((sum, d) => sum + d.stops.length, 0)} điểm dừng
+                          </span>
+                          <span className="font-bold text-zinc-900 inline-flex items-center gap-1 group-hover:translate-x-1 group-hover:text-[#FF6B4A] transition-all">
+                            Mở kế hoạch <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </TiltCard3D>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* 6 Completed Modules Quick Launcher */}
