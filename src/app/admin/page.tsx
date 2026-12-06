@@ -37,6 +37,7 @@ import ViVuLogo from "@/components/ViVuLogo";
 import CitySearchSelect from "@/components/CitySearchSelect";
 import AdminAnalyticsPanel from "@/components/admin/AdminAnalyticsPanel";
 import AdminSettingsPanel from "@/components/admin/AdminSettingsPanel";
+import AdminUsersPanel from "@/components/admin/AdminUsersPanel";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import { isAdminEmail } from "@/lib/adminConfig";
 import {
@@ -59,6 +60,7 @@ interface TripRow {
   title: string;
   destination: string;
   is_public: boolean;
+  owner_id?: string | null;
   updated_at: string;
   data: Trip;
 }
@@ -224,7 +226,7 @@ export default function ViVuAdminPage() {
       ] = await Promise.all([
         supabase
           .from("wandr_trips")
-          .select("id,title,destination,is_public,updated_at,data")
+          .select("id,title,destination,is_public,owner_id,updated_at,data")
           .order("updated_at", { ascending: false }),
         supabase
           .from("wandr_reviews")
@@ -1302,113 +1304,15 @@ export default function ViVuAdminPage() {
           </div>
         )}
 
-        {/* 2. USER MODERATION */}
+        {/* 2. USER MODERATION & PER-USER STATISTICS */}
         {activeSection === "users" && (
-          <div className="clean-card rounded-3xl p-5 space-y-4">
-            <div>
-              <h2 className="font-display text-base font-extrabold text-zinc-900">
-                Kiểm duyệt Người dùng ({profiles.length})
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Phân quyền (User / Verified / Admin) hoặc Khoá tài khoản vi phạm trực tiếp trên Supabase
-              </p>
-            </div>
-
-            {profiles.length === 0 ? (
-              <p className="text-xs text-zinc-500 py-6 text-center">
-                Chưa có người dùng nào trong bảng profiles.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-200 text-zinc-500">
-                      <th className="py-2.5 pr-4 font-bold">Người dùng</th>
-                      <th className="py-2.5 px-3 font-bold">Vai trò</th>
-                      <th className="py-2.5 px-3 font-bold">Trạng thái</th>
-                      <th className="py-2.5 pl-3 font-bold text-right">Kiểm duyệt</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {profiles.map((p) => (
-                      <tr key={p.id} className="hover:bg-zinc-50/70">
-                        <td className="py-3 pr-4">
-                          <div className="flex items-center gap-2.5">
-                            {p.avatar?.startsWith("http") ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={p.avatar}
-                                alt={p.display_name}
-                                referrerPolicy="no-referrer"
-                                className="w-8 h-8 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-sm">
-                                {p.avatar || "😎"}
-                              </span>
-                            )}
-                            <div>
-                              <div className="font-bold text-zinc-900">
-                                {p.display_name}
-                              </div>
-                              <div className="text-[11px] text-zinc-500">
-                                {p.email || p.id.slice(0, 12)}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <select
-                            value={p.role || "user"}
-                            onChange={(e) =>
-                              handleChangeUserRole(p, e.target.value)
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-xs font-bold text-zinc-800"
-                          >
-                            <option value="user">User thường</option>
-                            <option value="verified">⭐ Verified Creator</option>
-                            <option value="admin">🛡️ Admin</option>
-                          </select>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                              p.is_banned
-                                ? "bg-red-50 text-red-700"
-                                : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            {p.is_banned ? "Đã khoá" : "Hoạt động"}
-                          </span>
-                        </td>
-                        <td className="py-3 pl-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleBanUser(p)}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                              p.is_banned
-                                ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                : "bg-red-50 text-red-600 hover:bg-red-100"
-                            }`}
-                          >
-                            {p.is_banned ? (
-                              <>
-                                <UserCheck className="w-3.5 h-3.5" /> Mở khoá
-                              </>
-                            ) : (
-                              <>
-                                <Ban className="w-3.5 h-3.5" /> Khoá tài khoản
-                              </>
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <AdminUsersPanel
+            profiles={profiles}
+            trips={trips}
+            reviews={reviews}
+            onChangeRole={handleChangeUserRole}
+            onToggleBan={handleToggleBanUser}
+          />
         )}
 
         {/* 3. CURATED OFFICIAL TRIPS BY ADMIN */}

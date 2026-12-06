@@ -6,6 +6,8 @@ export interface AdminProfileRow {
   display_name: string;
   avatar: string;
   email?: string | null;
+  phone?: string | null;
+  username?: string | null;
   role?: string;
   is_banned?: boolean;
   travel_streak: number;
