@@ -342,6 +342,16 @@ export default function ViVuAdminPage() {
       setAuthChecking(false);
       return;
     }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("code");
+      if (code) {
+        await supabase.auth.exchangeCodeForSession(code);
+        window.history.replaceState({}, "", "/admin");
+      }
+    } catch {
+      // Ignore if code was already exchanged
+    }
     const { data } = await supabase.auth.getUser();
     const user = data.user;
     const email = user?.email || null;
@@ -383,10 +393,15 @@ export default function ViVuAdminPage() {
     setLoginError(null);
     setLoginLoading(true);
     try {
+      try {
+        sessionStorage.setItem("vivu_post_auth_redirect", "/admin");
+      } catch {
+        // Ignore
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/admin`,
+          redirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       if (error) setLoginError(error.message);

@@ -61,9 +61,23 @@ export default function AuthCallbackPage() {
         }
 
         if (!cancelled) {
+          let nextPath = params.get("next") || "/";
+          try {
+            const savedNext = sessionStorage.getItem("vivu_post_auth_redirect");
+            if (savedNext && savedNext.startsWith("/")) {
+              nextPath = savedNext;
+              sessionStorage.removeItem("vivu_post_auth_redirect");
+            }
+          } catch {
+            // Ignore sessionStorage errors
+          }
           setStatus("done");
-          setMessage("Đăng nhập thành công! Đang đưa bạn về ViVu...");
-          setTimeout(() => router.replace("/"), 700);
+          setMessage(
+            nextPath === "/admin"
+              ? "Đăng nhập thành công! Đang đưa bạn vào Admin Studio..."
+              : "Đăng nhập thành công! Đang đưa bạn về ViVu..."
+          );
+          setTimeout(() => router.replace(nextPath), 500);
         }
       } catch (err) {
         if (!cancelled) {
