@@ -23,6 +23,9 @@ interface HomeShowcaseProps {
   curatedTrips: CuratedTripRow[];
   reviews: WandrReview[];
   currentUserName: string;
+  showHotDestinations?: boolean;
+  showFeaturedTrips?: boolean;
+  showPhotoWall?: boolean;
   onStartFromPin: (pin: DestinationPin) => void;
   onCloneTrip: (trip: Trip) => void;
   onOpenCommunity: () => void;
@@ -217,6 +220,9 @@ export default function HomeShowcase({
   curatedTrips,
   reviews,
   currentUserName,
+  showHotDestinations = true,
+  showFeaturedTrips = true,
+  showPhotoWall = true,
   onStartFromPin,
   onCloneTrip,
   onOpenCommunity,
@@ -440,6 +446,7 @@ export default function HomeShowcase({
       </div>
 
       {/* 2. Curated Hot Destinations by Vibe */}
+      {showHotDestinations && (
       <section className="space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
           <div>
@@ -547,8 +554,10 @@ export default function HomeShowcase({
           })}
         </div>
       </section>
+      )}
 
       {/* 3. Featured Community & Official Cloneable Trips */}
+      {showFeaturedTrips && (
       <section className="space-y-3.5">
         <div className="flex items-end justify-between gap-2">
           <div>
@@ -611,8 +620,10 @@ export default function HomeShowcase({
           ))}
         </div>
       </section>
+      )}
 
       {/* 4. Real Community Check-in Photo Wall & Reviews */}
+      {showPhotoWall && (
       <section className="space-y-3.5">
         <div className="flex items-end justify-between gap-2">
           <div>
@@ -726,6 +737,7 @@ export default function HomeShowcase({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

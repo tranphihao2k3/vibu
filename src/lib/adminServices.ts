@@ -43,10 +43,82 @@ export interface AdRow {
   created_at: string;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  timestamp: string;
+}
+
+export interface SiteConfig {
+  // Branding & Homepage Hero
+  siteName: string;
+  heroBadge: string;
+  heroTitle: string;
+  heroHighlight: string;
+  heroSubtitle: string;
+  supportEmail: string;
+  facebookUrl: string;
+  tiktokUrl: string;
+  instagramUrl: string;
+  // Maintenance & Feature Flags
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  showGlobe3D: boolean;
+  defaultVehicle: "car" | "scooter" | "moto";
+  showHotDestinations: boolean;
+  showFeaturedTrips: boolean;
+  showPhotoWall: boolean;
+  allowNewReviews: boolean;
+  allowPublicTrips: boolean;
+  // SEO Meta Overrides
+  seoTitle: string;
+  seoDescription: string;
+  // Audit trail (last 30 admin actions)
+  auditLog: AuditLogEntry[];
+}
+
+export const DEFAULT_SITE_CONFIG: SiteConfig = {
+  siteName: "ViVu",
+  heroBadge: "Ai · Ở đâu · Khi nào · Bao nhiêu",
+  heroTitle: "Lên kèo du lịch",
+  heroHighlight: "đúng vibe",
+  heroSubtitle:
+    "Đầy đủ 6 module từ địa cầu 3D, lịch trình kéo thả, bản đồ GPS trực tuyến, chia tiền đa tiền tệ, bình chọn nhóm đến Trip Recap kiểu Spotify Wrapped.",
+  supportEmail: "haophi377@gmail.com",
+  facebookUrl: "",
+  tiktokUrl: "",
+  instagramUrl: "",
+  maintenanceMode: false,
+  maintenanceMessage:
+    "ViVu đang nâng cấp máy chủ để mang lại trải nghiệm mượt hơn. Vui lòng quay lại sau ít phút nhé!",
+  showGlobe3D: true,
+  defaultVehicle: "car",
+  showHotDestinations: true,
+  showFeaturedTrips: true,
+  showPhotoWall: true,
+  allowNewReviews: true,
+  allowPublicTrips: true,
+  seoTitle: "ViVu — Lên kèo du lịch đúng vibe cho GenZ",
+  seoDescription:
+    "Lập lịch trình du lịch thông minh, ghim Google Maps chuẩn vị trí, chia tiền nhóm đa tiền tệ và khám phá review check-in thật tại Việt Nam & thế giới.",
+  auditLog: [],
+};
+
 export interface SiteSettingsRow {
   id: string;
   announcement_text: string;
   announcement_active: boolean;
+  config?: Partial<SiteConfig> | null;
+}
+
+export function mergeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfig {
+  return {
+    ...DEFAULT_SITE_CONFIG,
+    ...(raw || {}),
+    auditLog: Array.isArray(raw?.auditLog) ? raw.auditLog : [],
+  };
 }
 
 export interface CustomBadgeRow {
@@ -146,4 +218,43 @@ export async function fetchSiteSettings(): Promise<SiteSettingsRow | null> {
   } catch {
     return null;
   }
+}
+
+export async function saveGlobalSiteSettings(payload: {
+  announcement_text: string;
+  announcement_active: boolean;
+  config: SiteConfig;
+}): Promise<{ ok: boolean; needsConfigColumn?: boolean; error?: string }> {
+  if (!supabase || !isSupabaseConfigured) {
+    return { ok: false, error: "Supabase chưa được cấu hình" };
+  }
+  const { error } = await supabase.from("vivu_settings").upsert({
+    id: "global",
+    announcement_text: payload.announcement_text,
+    announcement_active: payload.announcement_active,
+    config: payload.config,
+    updated_at: new Date().toISOString(),
+  });
+
+  if (!error) return { ok: true };
+
+  // Fallback if `config` jsonb column hasn't been added yet in Supabase
+  if (error.message?.toLowerCase().includes("config")) {
+    const fallback = await supabase.from("vivu_settings").upsert({
+      id: "global",
+      announcement_text: payload.announcement_text,
+      announcement_active: payload.announcement_active,
+      updated_at: new Date().toISOString(),
+    });
+    if (!fallback.error) {
+      return {
+        ok: true,
+        needsConfigColumn: true,
+        error:
+          "Đã lưu thông báo, nhưng bảng vivu_settings chưa có cột `config`. Hãy chạy thêm 1 dòng SQL để lưu toàn bộ cài đặt nâng cao.",
+      };
+    }
+  }
+
+  return { ok: false, error: error.message };
 }

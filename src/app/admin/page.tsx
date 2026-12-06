@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Award,
   Ban,
+  BarChart3,
   Bell,
   CheckCircle2,
   Database,
@@ -23,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -33,14 +35,21 @@ import {
 } from "lucide-react";
 import ViVuLogo from "@/components/ViVuLogo";
 import CitySearchSelect from "@/components/CitySearchSelect";
+import AdminAnalyticsPanel from "@/components/admin/AdminAnalyticsPanel";
+import AdminSettingsPanel from "@/components/admin/AdminSettingsPanel";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import { isAdminEmail } from "@/lib/adminConfig";
 import {
   AdPlacement,
   AdRow,
   AdminProfileRow,
+  AuditLogEntry,
   CuratedTripRow,
   CustomBadgeRow,
+  DEFAULT_SITE_CONFIG,
+  mergeSiteConfig,
+  saveGlobalSiteSettings,
+  SiteConfig,
 } from "@/lib/adminServices";
 import { Trip, WandrReview } from "@/types/wandr";
 import { formatCompactVND } from "@/lib/routeUtils";
@@ -80,12 +89,14 @@ interface BrowserPerfMetrics {
 
 type AdminSection =
   | "overview"
+  | "analytics"
   | "users"
   | "curated"
   | "badges"
   | "ads"
   | "trips"
   | "reviews"
+  | "settings"
   | "seo";
 
 const AD_BG_PRESETS = [
@@ -121,10 +132,15 @@ export default function ViVuAdminPage() {
   const [bRarity, setBRarity] = useState<"Phổ thông" | "Hiếm" | "Cực hiếm">("Hiếm");
   const [bBg, setBBg] = useState("bg-[#EEF2FF] border-indigo-200");
 
-  // Site announcement banner
+  // Site announcement banner & full website settings
   const [announcementText, setAnnouncementText] = useState("");
   const [announcementActive, setAnnouncementActive] = useState(false);
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [saveSettingsStatus, setSaveSettingsStatus] = useState<{
+    type: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
 
   // Curated Trip Creator Form
   const [cTitle, setCTitle] = useState("");
@@ -249,6 +265,7 @@ export default function ViVuAdminPage() {
       if (settingsRes.data) {
         setAnnouncementText(settingsRes.data.announcement_text || "");
         setAnnouncementActive(Boolean(settingsRes.data.announcement_active));
+        setSiteConfig(mergeSiteConfig(settingsRes.data.config));
       }
     } finally {
       setLoadingData(false);
@@ -662,6 +679,76 @@ export default function ViVuAdminPage() {
     }
   };
 
+  const appendAuditLog = useCallback(
+    (action: string, target: string) => {
+      const entry: AuditLogEntry = {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        actor: authorizedEmail || "Admin",
+        action,
+        target,
+        timestamp: new Date().toISOString(),
+      };
+      setSiteConfig((prev) => {
+        const next: SiteConfig = {
+          ...prev,
+          auditLog: [entry, ...(prev.auditLog || [])].slice(0, 30),
+        };
+        // Persist audit log asynchronously
+        void saveGlobalSiteSettings({
+          announcement_text: announcementText,
+          announcement_active: announcementActive,
+          config: next,
+        });
+        return next;
+      });
+    },
+    [authorizedEmail, announcementText, announcementActive]
+  );
+
+  const handleSaveFullSettings = async () => {
+    setSavingAnnouncement(true);
+    setSaveSettingsStatus(null);
+    try {
+      const entry: AuditLogEntry = {
+        id: `log-${Date.now()}`,
+        actor: authorizedEmail || "Admin",
+        action: "Cập nhật Cài đặt Website",
+        target: siteConfig.maintenanceMode ? "Bật chế độ Bảo trì" : "Hoạt động bình thường",
+        timestamp: new Date().toISOString(),
+      };
+      const nextConfig: SiteConfig = {
+        ...siteConfig,
+        auditLog: [entry, ...(siteConfig.auditLog || [])].slice(0, 30),
+      };
+      setSiteConfig(nextConfig);
+
+      const res = await saveGlobalSiteSettings({
+        announcement_text: announcementText.trim(),
+        announcement_active: announcementActive,
+        config: nextConfig,
+      });
+
+      if (res.ok && res.needsConfigColumn) {
+        setSaveSettingsStatus({
+          type: "warn",
+          text: res.error || "Cần chạy thêm 1 dòng SQL cho cột config.",
+        });
+      } else if (res.ok) {
+        setSaveSettingsStatus({
+          type: "ok",
+          text: "Đã lưu toàn bộ cài đặt website lên Supabase thành công!",
+        });
+      } else {
+        setSaveSettingsStatus({
+          type: "error",
+          text: res.error || "Không thể lưu cài đặt.",
+        });
+      }
+    } finally {
+      setSavingAnnouncement(false);
+    }
+  };
+
   const handleDeleteReview = async (id: string) => {
     if (!supabase) return;
     const { error } = await supabase
@@ -670,6 +757,7 @@ export default function ViVuAdminPage() {
       .eq("id", id);
     if (!error) {
       setReviews((prev) => prev.filter((r) => r.id !== id));
+      appendAuditLog("Xoá bài Review", id);
     }
   };
 
@@ -807,12 +895,30 @@ export default function ViVuAdminPage() {
           </div>
         )}
 
+        {/* Maintenance Mode Active Warning Banner */}
+        {siteConfig.maintenanceMode && (
+          <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 font-semibold flex flex-wrap items-center justify-between gap-2">
+            <span>
+              🚧 Chế độ <strong>Bảo trì (Maintenance Mode)</strong> đang BẬT — người dùng thường tạm thời không thể truy cập trang chủ.
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveSection("settings")}
+              className="px-3 py-1 rounded-xl bg-red-600 text-white text-[11px] font-bold cursor-pointer"
+            >
+              Mở Cài đặt để tắt
+            </button>
+          </div>
+        )}
+
         {/* Section Tabs */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap">
           {[
-            { id: "overview", label: "Hiệu suất & Thông báo", icon: <Gauge className="w-3.5 h-3.5" /> },
+            { id: "overview", label: "Tổng quan & Hiệu suất", icon: <Gauge className="w-3.5 h-3.5" /> },
+            { id: "analytics", label: "Phân tích & Backup", icon: <BarChart3 className="w-3.5 h-3.5" /> },
+            { id: "settings", label: "Cài đặt Website", icon: <Settings className="w-3.5 h-3.5" /> },
             { id: "users", label: `Người dùng (${profiles.length})`, icon: <Users className="w-3.5 h-3.5" /> },
-            { id: "curated", label: `Trip Admin soạn (${curatedTrips.length})`, icon: <Sparkles className="w-3.5 h-3.5" /> },
+            { id: "curated", label: `Trip Admin (${curatedTrips.length})`, icon: <Sparkles className="w-3.5 h-3.5" /> },
             { id: "badges", label: `Huy hiệu (${customBadges.length})`, icon: <Award className="w-3.5 h-3.5" /> },
             { id: "ads", label: `Quảng cáo (${ads.length})`, icon: <Megaphone className="w-3.5 h-3.5" /> },
             { id: "trips", label: `Trip User (${trips.length})`, icon: <MapPin className="w-3.5 h-3.5" /> },
@@ -823,7 +929,7 @@ export default function ViVuAdminPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveSection(tab.id as AdminSection)}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
                 activeSection === tab.id
                   ? "bg-zinc-900 text-white border-zinc-900"
                   : "bg-white text-zinc-700 border-zinc-200 hover:border-[#5B5CE6]"
@@ -834,6 +940,35 @@ export default function ViVuAdminPage() {
             </button>
           ))}
         </div>
+
+        {/* NEW: ANALYTICS, BACKUP & AUDIT LOG */}
+        {activeSection === "analytics" && (
+          <AdminAnalyticsPanel
+            profiles={profiles}
+            trips={trips}
+            reviews={reviews}
+            curatedTrips={curatedTrips}
+            badges={customBadges}
+            ads={ads}
+            siteConfig={siteConfig}
+            onLogAction={appendAuditLog}
+          />
+        )}
+
+        {/* NEW: WEBSITE SETTINGS, FEATURE FLAGS & MAINTENANCE */}
+        {activeSection === "settings" && (
+          <AdminSettingsPanel
+            announcementText={announcementText}
+            announcementActive={announcementActive}
+            setAnnouncementText={setAnnouncementText}
+            setAnnouncementActive={setAnnouncementActive}
+            config={siteConfig}
+            setConfig={setSiteConfig}
+            saving={savingAnnouncement}
+            saveStatus={saveSettingsStatus}
+            onSaveAll={handleSaveFullSettings}
+          />
+        )}
 
         {/* 1. OVERVIEW, PERFORMANCE & GLOBAL ANNOUNCEMENT */}
         {activeSection === "overview" && (

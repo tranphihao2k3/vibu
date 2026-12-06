@@ -50,8 +50,10 @@ import {
   fetchActiveBadges,
   fetchActiveCuratedTrips,
   fetchSiteSettings,
+  mergeSiteConfig,
   SiteSettingsRow,
 } from "@/lib/adminServices";
+import { isAdminEmail } from "@/lib/adminConfig";
 import {
   deleteTripFromCloud,
   fetchReviewsFromCloud,
@@ -477,6 +479,43 @@ export default function WandrHomePage() {
   const showTripBanner =
     activeTab !== "explore" && activeTab !== "community" && Boolean(activeTrip);
 
+  const siteConfig = React.useMemo(
+    () => mergeSiteConfig(siteSettings?.config),
+    [siteSettings]
+  );
+
+  useEffect(() => {
+    if (siteConfig.seoTitle) {
+      document.title = siteConfig.seoTitle;
+    }
+  }, [siteConfig.seoTitle]);
+
+  const isOwnerAdmin = isAdminEmail(authUser?.email);
+
+  if (siteConfig.maintenanceMode && !isOwnerAdmin) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-5 text-zinc-900">
+        <div className="clean-card rounded-3xl p-8 max-w-md w-full text-center space-y-4">
+          <div className="flex justify-center">
+            <ViVuLogo size="md" showTagline />
+          </div>
+          <div className="text-4xl">🚧</div>
+          <h1 className="font-display text-xl font-extrabold text-zinc-900">
+            Hệ thống đang bảo trì nâng cấp
+          </h1>
+          <p className="text-xs text-zinc-600 leading-relaxed">
+            {siteConfig.maintenanceMessage}
+          </p>
+          {siteConfig.supportEmail && (
+            <p className="text-[11px] text-zinc-400">
+              Liên hệ hỗ trợ: {siteConfig.supportEmail}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col pb-28 lg:pb-14 text-zinc-900">
       {/* Smooth GenZ Splash Loading Screen */}
@@ -696,18 +735,17 @@ export default function WandrHomePage() {
                 <div className="space-y-2.5">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF1E9] border border-orange-200/80 text-[#E04E2E] text-xs font-bold">
                     <Sparkles className="w-3.5 h-3.5" />
-                    Ai · Ở đâu · Khi nào · Bao nhiêu
+                    {siteConfig.heroBadge}
                   </div>
                   <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-zinc-900 leading-[1.12]">
-                    Lên kèo du lịch{" "}
+                    {siteConfig.heroTitle}{" "}
                     <span className="relative inline-block text-[#5B5CE6]">
-                      đúng vibe
+                      {siteConfig.heroHighlight}
                       <span className="absolute left-0 -bottom-1 w-full h-2.5 bg-[#FBBF24]/35 -z-10 rounded-full" />
                     </span>
                   </h1>
                   <p className="text-sm text-zinc-600 max-w-xl leading-relaxed">
-                    Đầy đủ 6 module từ địa cầu 3D, lịch trình kéo thả, bản đồ GPS trực tuyến,
-                    chia tiền đa tiền tệ, bình chọn nhóm đến Trip Recap kiểu Spotify Wrapped.
+                    {siteConfig.heroSubtitle}
                   </p>
                 </div>
 
@@ -723,12 +761,15 @@ export default function WandrHomePage() {
               </div>
 
               {/* 3D Interactive Globe */}
-              <Globe3D
-                pins={DESTINATION_PINS}
-                selectedPin={selectedPin}
-                onSelectPin={setSelectedPin}
-                onStartTrip={handleStartFromPin}
-              />
+              {siteConfig.showGlobe3D && (
+                <Globe3D
+                  pins={DESTINATION_PINS}
+                  selectedPin={selectedPin}
+                  defaultVehicle={siteConfig.defaultVehicle}
+                  onSelectPin={setSelectedPin}
+                  onStartTrip={handleStartFromPin}
+                />
+              )}
 
               {/* Admin-Managed Sponsored Ad Banner (Home) */}
               <SponsoredAdSlot ads={activeAds} placement="home_banner" />
@@ -960,6 +1001,9 @@ export default function WandrHomePage() {
                   authUser?.email?.split("@")[0] ||
                   "Bạn"
                 }
+                showHotDestinations={siteConfig.showHotDestinations}
+                showFeaturedTrips={siteConfig.showFeaturedTrips}
+                showPhotoWall={siteConfig.showPhotoWall}
                 onStartFromPin={handleStartFromPin}
                 onCloneTrip={handleCloneTrip}
                 onOpenCommunity={() => setActiveTab("community")}

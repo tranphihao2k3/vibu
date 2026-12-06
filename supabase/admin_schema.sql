@@ -59,16 +59,20 @@ create table if not exists public.vivu_badges (
   created_at timestamptz not null default now()
 );
 
--- 5. Bảng Thông báo toàn hệ thống (1 dòng duy nhất id = 'global')
+-- 5. Bảng Cài đặt & Thông báo toàn hệ thống (1 dòng duy nhất id = 'global')
 create table if not exists public.vivu_settings (
   id text primary key,
   announcement_text text not null default '',
   announcement_active boolean not null default false,
+  config jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
-insert into public.vivu_settings (id, announcement_text, announcement_active)
-values ('global', '', false)
+alter table public.vivu_settings
+  add column if not exists config jsonb not null default '{}'::jsonb;
+
+insert into public.vivu_settings (id, announcement_text, announcement_active, config)
+values ('global', '', false, '{}'::jsonb)
 on conflict (id) do nothing;
 
 -- 5. Bật RLS & Policies

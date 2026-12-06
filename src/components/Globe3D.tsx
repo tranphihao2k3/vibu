@@ -10,6 +10,7 @@ import { ArrowUpRight, MapPin, Sparkles, Compass } from "lucide-react";
 interface Globe3DProps {
   pins: DestinationPin[];
   selectedPin: DestinationPin | null;
+  defaultVehicle?: VehicleMode;
   onSelectPin: (pin: DestinationPin) => void;
   onStartTrip: (pin: DestinationPin) => void;
 }
@@ -126,17 +127,22 @@ function normalizeVehicleModel(scene: THREE.Group, targetSize: number): THREE.Gr
 export default function Globe3D({
   pins,
   selectedPin,
+  defaultVehicle = "car",
   onSelectPin,
   onStartTrip,
 }: Globe3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [projectedPins, setProjectedPins] = useState<ProjectedPin[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [vehicleMode, setVehicleMode] = useState<VehicleMode>("car");
-  const vehicleModeRef = useRef<VehicleMode>("car");
+  const [vehicleMode, setVehicleMode] = useState<VehicleMode>(defaultVehicle);
+  const vehicleModeRef = useRef<VehicleMode>(defaultVehicle);
   const isDraggingRef = useRef(false);
   const prevMouseRef = useRef({ x: 0, y: 0 });
   const targetRotRef = useRef({ x: 0.25, y: -2.0 });
+
+  useEffect(() => {
+    setVehicleMode(defaultVehicle);
+  }, [defaultVehicle]);
 
   useEffect(() => {
     vehicleModeRef.current = vehicleMode;
