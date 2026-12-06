@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Users, Wallet, Calendar, MapPin } from "lucide-react";
 import { DestinationPin, Trip, TripStyle } from "@/types/wandr";
+import CitySearchSelect from "@/components/CitySearchSelect";
 
 interface CreateTripModalProps {
   open: boolean;
@@ -145,13 +146,10 @@ export default function CreateTripModal({
                 <label className="text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-[#0284c7]" /> Điểm đến
                 </label>
-                <input
-                  type="text"
-                  required
+                <CitySearchSelect
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="VD: Đà Lạt, Phú Quốc, Tokyo..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#0284c7]"
+                  onChange={setDestination}
+                  placeholder="Chọn hoặc tìm điểm đến..."
                 />
               </div>
 

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import TiltCard3D from "@/components/TiltCard3D";
 import ConfettiBurst from "@/components/ConfettiBurst";
+import CitySearchSelect from "@/components/CitySearchSelect";
 import { COMMUNITY_TEMPLATES } from "@/data/communityData";
 import {
   CuratedTripRow,
@@ -375,13 +376,10 @@ export default function CommunityHub({
                   placeholder="Tên quán / địa điểm..."
                   className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
                 />
-                <input
-                  type="text"
-                  required
+                <CitySearchSelect
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="Thành phố (vd: Đà Lạt, Cần Thơ...)"
-                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                  onChange={setDestination}
+                  placeholder="Chọn thành phố (có tìm kiếm)..."
                 />
               </div>
 
