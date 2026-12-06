@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Pencil,
   Plus,
   Receipt,
   Trash2,
@@ -62,6 +64,39 @@ export default function BudgetSplitter({
     trip.members.map((m) => m.id)
   );
   const [confettiKey, setConfettiKey] = useState(0);
+
+  // Manual category budget editor
+  const [editingBudgets, setEditingBudgets] = useState(false);
+  const [draftBudgets, setDraftBudgets] = useState<
+    Record<ExpenseCategory, number>
+  >(trip.categoryBudgets);
+
+  React.useEffect(() => {
+    setDraftBudgets(trip.categoryBudgets);
+  }, [trip.id, trip.categoryBudgets]);
+
+  const handleSaveBudgets = () => {
+    const cleaned: Record<ExpenseCategory, number> = {
+      food: Math.max(0, Number(draftBudgets.food) || 0),
+      stay: Math.max(0, Number(draftBudgets.stay) || 0),
+      transport: Math.max(0, Number(draftBudgets.transport) || 0),
+      ticket: Math.max(0, Number(draftBudgets.ticket) || 0),
+      shopping: Math.max(0, Number(draftBudgets.shopping) || 0),
+    };
+    const nextTotal =
+      cleaned.food +
+      cleaned.stay +
+      cleaned.transport +
+      cleaned.ticket +
+      cleaned.shopping;
+
+    onUpdateTrip({
+      ...trip,
+      categoryBudgets: cleaned,
+      totalBudget: nextTotal > 0 ? nextTotal : trip.totalBudget,
+    });
+    setEditingBudgets(false);
+  };
 
   React.useEffect(() => {
     setSplitIds(trip.members.map((m) => m.id));
@@ -205,45 +240,135 @@ export default function BudgetSplitter({
         {/* Left: Category Budget Comparison + Expense History */}
         <div className="lg:col-span-7 space-y-5">
           <div className="clean-card rounded-2xl p-5 space-y-3.5">
-            <h3 className="text-sm font-bold text-slate-900">
-              Dự kiến vs Thực tế theo hạng mục
-            </h3>
-            <div className="space-y-3">
-              {(Object.keys(CATEGORY_META) as ExpenseCategory[]).map((cat) => {
-                const meta = CATEGORY_META[cat];
-                const budget = trip.categoryBudgets[cat] || 1;
-                const spent = spentByCategory[cat] || 0;
-                const pct = Math.min(100, Math.round((spent / budget) * 100));
-                return (
-                  <div key={cat} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-700 flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Dự kiến vs Thực tế theo hạng mục
+              </h3>
+              {editingBudgets ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBudgets(trip.categoryBudgets);
+                      setEditingBudgets(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                  >
+                    Huỷ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveBudgets}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#5B5CE6] hover:bg-[#4F46E5] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Lưu
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingBudgets(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#EEF2FF] text-slate-700 hover:text-[#5B5CE6] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" /> Chỉnh thủ công
+                </button>
+              )}
+            </div>
+
+            {editingBudgets ? (
+              <div className="space-y-2.5">
+                {(Object.keys(CATEGORY_META) as ExpenseCategory[]).map((cat) => {
+                  const meta = CATEGORY_META[cat];
+                  return (
+                    <div
+                      key={cat}
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
+                    >
+                      <span className="text-xs font-semibold text-slate-700 flex items-center gap-2">
                         <span
-                          className="w-2 h-2 rounded-full"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: meta.color }}
                         />
                         {meta.label}
                       </span>
-                      <span className="text-slate-500">
-                        <strong className="text-slate-900">
-                          {formatCompactVND(spent)}
-                        </strong>{" "}
-                        / {formatCompactVND(budget)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step={50000}
+                          value={draftBudgets[cat] ?? 0}
+                          onChange={(e) =>
+                            setDraftBudgets((prev) => ({
+                              ...prev,
+                              [cat]: Number(e.target.value),
+                            }))
+                          }
+                          className="w-32 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-right text-slate-900 focus:outline-none focus:border-[#5B5CE6]"
+                        />
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          đ
+                        </span>
+                      </div>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${pct}%`,
-                          backgroundColor: meta.color,
-                        }}
-                      />
+                  );
+                })}
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                  <span className="font-semibold text-slate-500">
+                    Tổng ngân sách mới sau khi lưu:
+                  </span>
+                  <strong className="text-[#5B5CE6] text-sm">
+                    {formatVND(
+                      (Object.values(draftBudgets) as number[]).reduce(
+                        (s, v) => s + (Number(v) || 0),
+                        0
+                      )
+                    )}
+                  </strong>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {(Object.keys(CATEGORY_META) as ExpenseCategory[]).map((cat) => {
+                  const meta = CATEGORY_META[cat];
+                  const budget = trip.categoryBudgets[cat] || 0;
+                  const spent = spentByCategory[cat] || 0;
+                  const pct =
+                    budget > 0
+                      ? Math.min(100, Math.round((spent / budget) * 100))
+                      : spent > 0
+                      ? 100
+                      : 0;
+                  return (
+                    <div key={cat} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-700 flex items-center gap-2">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: meta.color }}
+                          />
+                          {meta.label}
+                        </span>
+                        <span className="text-slate-500">
+                          <strong className="text-slate-900">
+                            {formatCompactVND(spent)}
+                          </strong>{" "}
+                          / {formatCompactVND(budget)}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: meta.color,
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Expense List */}
