@@ -12,6 +12,49 @@ interface NominatimResult {
   type?: string;
 }
 
+// In-memory Rate Limiter (25 req / minute / IP) + Response Cache (10 minutes)
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQ = 25;
+const CACHE_TTL_MS = 10 * 60_000;
+
+const ipBuckets = new Map<string, { count: number; resetAt: number }>();
+const searchCache = new Map<
+  string,
+  { results: PlaceCandidate[]; expiresAt: number }
+>();
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return req.headers.get("x-real-ip") || "unknown";
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  // Prune old buckets occasionally to avoid memory growth
+  if (ipBuckets.size > 2000) {
+    for (const [key, val] of ipBuckets.entries()) {
+      if (val.resetAt <= now) ipBuckets.delete(key);
+    }
+  }
+
+  const bucket = ipBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    ipBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (bucket.count >= RATE_LIMIT_MAX_REQ) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  }
+
+  bucket.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function mapCategory(
   osmClass?: string,
   osmType?: string
@@ -35,12 +78,36 @@ function mapCategory(
 }
 
 export async function GET(req: NextRequest) {
-  const q = req.nextUrl.searchParams.get("q")?.trim();
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(ip);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        results: [],
+        source: "rate_limited",
+        error: "Bạn tìm kiếm quá nhanh, vui lòng thử lại sau ít giây.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSec) },
+      }
+    );
+  }
+
+  const rawQ = req.nextUrl.searchParams.get("q")?.trim() || "";
+  // Sanitize & cap query length to prevent abuse
+  const q = rawQ.slice(0, 120);
   const nearLat = req.nextUrl.searchParams.get("lat");
   const nearLng = req.nextUrl.searchParams.get("lng");
 
-  if (!q || q.length < 2) {
+  if (q.length < 2) {
     return NextResponse.json({ results: [], source: "empty" });
+  }
+
+  const cacheKey = `${q.toLowerCase()}|${nearLat || ""}|${nearLng || ""}`;
+  const cached = searchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return NextResponse.json({ results: cached.results, source: "cache" });
   }
 
   try {
@@ -52,11 +119,17 @@ export async function GET(req: NextRequest) {
       "accept-language": "vi,en",
     });
 
-    // Bias search around current trip destination if available
     if (nearLat && nearLng) {
       const lat = Number(nearLat);
       const lng = Number(nearLng);
-      if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      if (
+        !Number.isNaN(lat) &&
+        !Number.isNaN(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
         const delta = 0.45;
         params.set(
           "viewbox",
@@ -69,10 +142,10 @@ export async function GET(req: NextRequest) {
       `https://nominatim.openstreetmap.org/search?${params.toString()}`,
       {
         headers: {
-          "User-Agent": "WandrTravelPlanner/1.0 (contact@wandr.local)",
+          "User-Agent": "ViVuTravelPlanner/1.0 (contact@vivu.local)",
           Accept: "application/json",
         },
-        next: { revalidate: 300 },
+        next: { revalidate: 600 },
       }
     );
 
@@ -107,6 +180,14 @@ export async function GET(req: NextRequest) {
         tags: [item.type ? item.type.replace(/_/g, " ") : "Địa điểm thật", "OSM"],
         emoji: "📍",
       };
+    });
+
+    if (searchCache.size > 500) {
+      searchCache.clear();
+    }
+    searchCache.set(cacheKey, {
+      results,
+      expiresAt: Date.now() + CACHE_TTL_MS,
     });
 
     return NextResponse.json({ results, source: "openstreetmap" });
