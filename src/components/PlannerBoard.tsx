@@ -6,7 +6,9 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
+  ExternalLink,
   Globe,
   GripVertical,
   Info,
@@ -57,6 +59,8 @@ export default function PlannerBoard({
   const [confettiKey, setConfettiKey] = useState(0);
   const [liveResults, setLiveResults] = useState<PlaceCandidate[]>([]);
   const [isSearchingLive, setIsSearchingLive] = useState(false);
+  const [isResolvingLink, setIsResolvingLink] = useState(false);
+  const [customLinkName, setCustomLinkName] = useState("");
 
   const currentDay = trip.days[selectedDayIdx] || trip.days[0];
   const alerts = useMemo(() => analyzeTripAlerts(trip.days), [trip.days]);
@@ -67,6 +71,8 @@ export default function PlannerBoard({
 
   const isMapsLink =
     searchQuery.includes("maps.google") ||
+    searchQuery.includes("google.com/maps") ||
+    searchQuery.includes("google.com.vn/maps") ||
     searchQuery.includes("goo.gl/maps") ||
     searchQuery.includes("maps.app.goo.gl");
 
@@ -131,25 +137,65 @@ export default function PlannerBoard({
     setSearchQuery("");
   };
 
-  const handleImportMapsLink = () => {
+  const handleImportMapsLink = async () => {
+    const rawLink = searchQuery.trim();
+    if (!rawLink) return;
+    setIsResolvingLink(true);
+
+    let resolvedName = customLinkName.trim() || "Điểm từ Google Maps";
+    let lat = trip.lat + (Math.random() - 0.5) * 0.02;
+    let lng = trip.lng + (Math.random() - 0.5) * 0.02;
+
+    try {
+      const res = await fetch(
+        `/api/places/resolve-gmaps?url=${encodeURIComponent(rawLink)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (!customLinkName.trim() && data.name) {
+          resolvedName = data.name;
+        }
+        if (typeof data.lat === "number" && typeof data.lng === "number") {
+          lat = data.lat;
+          lng = data.lng;
+        }
+      }
+    } catch {
+      // Fallback to default coordinates if resolve fails
+    } finally {
+      setIsResolvingLink(false);
+    }
+
     const customPlace: PlaceCandidate = {
-      id: `custom-${Date.now()}`,
+      id: `gmap-${Date.now()}`,
       placeId: `gmap_${Date.now()}`,
-      name: "Điểm từ Google Maps",
+      name: resolvedName,
       category: "sightseeing",
-      address: searchQuery.trim().slice(0, 60),
-      lat: trip.lat + (Math.random() - 0.5) * 0.04,
-      lng: trip.lng + (Math.random() - 0.5) * 0.04,
+      address: rawLink.slice(0, 70),
+      lat,
+      lng,
       openHours: "08:00 - 21:00",
       estimatedCost: 80000,
-      durationMin: 60,
+      durationMin: 75,
       ratingGoogle: 4.5,
       ratingWandr: 4.6,
-      vibeScore: 4.5,
-      tags: ["Từ link Maps"],
+      vibeScore: 4.6,
+      tags: ["Google Maps"],
       emoji: "📍",
     };
     handleAddPlace(customPlace);
+    setCustomLinkName("");
+  };
+
+  const handlePasteMapsLink = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text?.trim()) {
+        setSearchQuery(text.trim());
+      }
+    } catch {
+      // Clipboard permission denied; user can paste manually with Ctrl+V
+    }
   };
 
   const handleToggleDone = (stopId: string) => {
@@ -547,15 +593,63 @@ export default function PlannerBoard({
             </div>
 
             {isMapsLink && (
+              <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200 space-y-2">
+                <div className="text-[11px] font-bold text-[#0284c7] flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5" />
+                  Đã nhận diện link Google Maps!
+                </div>
+                <input
+                  type="text"
+                  value={customLinkName}
+                  onChange={(e) => setCustomLinkName(e.target.value)}
+                  placeholder="Đặt tên điểm (để trống sẽ tự lấy tên từ Google Maps)..."
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-slate-900 focus:outline-none focus:border-[#5B5CE6]"
+                />
+                <button
+                  type="button"
+                  disabled={isResolvingLink}
+                  onClick={handleImportMapsLink}
+                  className="tactile-btn w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#5B5CE6] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {isResolvingLink ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Đang lấy toạ độ thật từ Google Maps...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      Thêm điểm này vào Ngày {currentDay?.dayNumber}
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Quick action bar: Open Google Maps to copy link + Paste link */}
+            <div className="flex items-center gap-2">
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  !isMapsLink && searchQuery.trim()
+                    ? `${searchQuery.trim()} ${trip.destination}`
+                    : trip.destination
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2 px-3 rounded-xl bg-[#FFF4EE] hover:bg-orange-100 border border-orange-200/80 text-[#E04E2E] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                Mở Google Maps tìm &amp; copy link
+              </a>
               <button
                 type="button"
-                onClick={handleImportMapsLink}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[#0284c7] text-xs font-semibold hover:bg-sky-100 cursor-pointer"
+                onClick={handlePasteMapsLink}
+                title="Dán link Google Maps vừa copy"
+                className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-[#EEF2FF] text-slate-700 hover:text-[#5B5CE6] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
               >
-                <Link2 className="w-4 h-4" />
-                Nhận diện link Google Maps & thêm vào lịch
+                <ClipboardPaste className="w-3.5 h-3.5" /> Dán link
               </button>
-            )}
+            </div>
 
             {/* Quick real-search chips based on current trip destination */}
             <div className="flex flex-wrap gap-1.5">
