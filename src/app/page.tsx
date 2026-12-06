@@ -102,6 +102,7 @@ export default function WandrHomePage() {
   const [curatedTrips, setCuratedTrips] = useState<CuratedTripRow[]>([]);
   const [customBadges, setCustomBadges] = useState<CustomBadgeRow[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettingsRow | null>(null);
+  const [previewMaintenance, setPreviewMaintenance] = useState(false);
 
   // Your Trips search, filter & view mode
   const [tripSearch, setTripSearch] = useState("");
@@ -212,8 +213,26 @@ export default function WandrHomePage() {
     fetchActiveBadges().then(setCustomBadges);
     fetchSiteSettings().then(setSiteSettings);
 
+    const handleFocusRefresh = () => {
+      fetchSiteSettings().then(setSiteSettings);
+    };
+    window.addEventListener("focus", handleFocusRefresh);
+
+    const settingsChannel = supabase
+      .channel("vivu-settings-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "vivu_settings" },
+        () => {
+          fetchSiteSettings().then(setSiteSettings);
+        }
+      )
+      .subscribe();
+
     return () => {
       authSub.unsubscribe();
+      window.removeEventListener("focus", handleFocusRefresh);
+      supabase?.removeChannel(settingsChannel);
     };
   }, []);
 
@@ -492,7 +511,7 @@ export default function WandrHomePage() {
 
   const isOwnerAdmin = isAdminEmail(authUser?.email);
 
-  if (siteConfig.maintenanceMode && !isOwnerAdmin) {
+  if (siteConfig.maintenanceMode && (!isOwnerAdmin || previewMaintenance)) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-5 text-zinc-900">
         <div className="clean-card rounded-3xl p-8 max-w-md w-full text-center space-y-4">
@@ -511,6 +530,23 @@ export default function WandrHomePage() {
               Liên hệ hỗ trợ: {siteConfig.supportEmail}
             </p>
           )}
+          {isOwnerAdmin && (
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewMaintenance(false)}
+                className="px-4 py-2 rounded-2xl bg-zinc-900 text-white text-xs font-bold cursor-pointer"
+              >
+                ← Quay lại xem web (Admin)
+              </button>
+              <a
+                href="/admin"
+                className="px-4 py-2 rounded-2xl bg-[#EEF2FF] text-[#5B5CE6] text-xs font-bold"
+              >
+                Mở /admin để tắt
+              </a>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -520,6 +556,28 @@ export default function WandrHomePage() {
     <div className="min-h-screen flex flex-col pb-28 lg:pb-14 text-zinc-900">
       {/* Smooth GenZ Splash Loading Screen */}
       <WandrSplashLoader />
+
+      {/* Admin-only indicator when Maintenance Mode is active */}
+      {siteConfig.maintenanceMode && isOwnerAdmin && (
+        <div className="bg-red-600 text-white text-xs font-bold py-2 px-4 flex flex-wrap items-center justify-center gap-2.5 text-center">
+          <span>
+            🚧 Chế độ Bảo trì đang BẬT — Khách thường đang bị chặn vào web (Bạn xem được vì đang đăng nhập Admin).
+          </span>
+          <button
+            type="button"
+            onClick={() => setPreviewMaintenance(true)}
+            className="px-2.5 py-0.5 rounded-full bg-white text-red-600 text-[11px] font-extrabold cursor-pointer"
+          >
+            Xem thử màn hình Bảo trì
+          </button>
+          <a
+            href="/admin"
+            className="px-2.5 py-0.5 rounded-full bg-red-800 hover:bg-red-900 text-white text-[11px] font-bold"
+          >
+            Mở /admin
+          </a>
+        </div>
+      )}
 
       {/* Global Announcement Banner (managed from /admin) */}
       {siteSettings?.announcement_active && siteSettings.announcement_text && (
