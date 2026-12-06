@@ -36,6 +36,7 @@ import TripModeView from "@/components/TripModeView";
 import CreateTripModal from "@/components/CreateTripModal";
 import AuthModal from "@/components/AuthModal";
 import SponsoredAdSlot from "@/components/SponsoredAdSlot";
+import HomeShowcase from "@/components/HomeShowcase";
 import { DESTINATION_PINS, INITIAL_TRIPS } from "@/data/mockTrips";
 import { INITIAL_REVIEWS } from "@/data/communityData";
 import { DestinationPin, Trip, WandrReview } from "@/types/wandr";
@@ -947,6 +948,23 @@ export default function WandrHomePage() {
                 )}
               </div>
 
+              {/* Rich Homepage Showcase: Live Stats, Hot Destinations, Featured Trips & Photo Wall */}
+              <HomeShowcase
+                myTrips={trips}
+                communityTrips={communityTrips}
+                curatedTrips={curatedTrips}
+                reviews={reviews}
+                currentUserName={
+                  authUser?.user_metadata?.full_name ||
+                  authUser?.user_metadata?.name ||
+                  authUser?.email?.split("@")[0] ||
+                  "Bạn"
+                }
+                onStartFromPin={handleStartFromPin}
+                onCloneTrip={handleCloneTrip}
+                onOpenCommunity={() => setActiveTab("community")}
+              />
+
               {/* 6 Completed Modules Quick Launcher */}
               <div className="clean-card rounded-3xl p-5 space-y-3.5">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
@@ -957,7 +975,7 @@ export default function WandrHomePage() {
                     {
                       tab: "planner" as TabId,
                       title: "A. Lập kế hoạch thông minh",
-                      desc: "Kéo thả lịch trình, chỉnh giờ, tìm điểm thật OSM, tối ưu 4 chế độ & cảnh báo đóng cửa.",
+                      desc: "Kéo thả lịch trình, chỉnh giờ, dán link Google Maps ghim chuẩn vị trí & tối ưu 4 chế độ.",
                       bg: "bg-[#EEF2FF] border-indigo-200/70 text-[#5B5CE6]",
                     },
                     {
