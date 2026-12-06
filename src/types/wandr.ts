@@ -129,6 +129,10 @@ export interface Trip {
   polls?: TripPoll[];
   messages?: ChatMessage[];
   checklist?: ChecklistItem[];
+  isPublished?: boolean;
+  publishedByName?: string;
+  publishedByAvatar?: string;
+  cloneCount?: number;
 }
 
 export interface SmartAlert {

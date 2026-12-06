@@ -319,6 +319,24 @@ export default function WandrHomePage() {
   );
   const totalExpensesCount = trips.reduce((sum, t) => sum + t.expenses.length, 0);
 
+  const handleTogglePublishTrip = (target: Trip) => {
+    const nextPublished = !target.isPublished;
+    const updated: Trip = {
+      ...target,
+      isPublished: nextPublished,
+      publishedByName: nextPublished ? currentUserName : target.publishedByName,
+      publishedByAvatar: nextPublished
+        ? authUser?.user_metadata?.avatar_url ||
+          authUser?.user_metadata?.picture ||
+          "😎"
+        : target.publishedByAvatar,
+    };
+    persistTrips(
+      trips.map((t) => (t.id === updated.id ? updated : t)),
+      updated
+    );
+  };
+
   const handleToggleLikeReview = (id: string) => {
     let updatedRev: WandrReview | undefined;
     const next = reviews.map((r) => {
@@ -510,22 +528,39 @@ export default function WandrHomePage() {
               </div>
             </div>
 
-            {trips.length > 1 && (
-              <select
-                value={activeTrip.id}
-                onChange={(e) => {
-                  setActiveTripId(e.target.value);
-                  setSelectedDayIdx(0);
-                }}
-                className="px-3.5 py-2 rounded-2xl bg-[#FAF8F5] border border-zinc-200 text-xs font-bold text-zinc-800 focus:outline-none focus:border-[#5B5CE6]"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleTogglePublishTrip(activeTrip)}
+                className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  activeTrip.isPublished
+                    ? "bg-[#ECFDF5] border-emerald-200 text-emerald-800 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                    : "bg-[#EEF2FF] border-indigo-200 text-[#5B5CE6] hover:bg-[#5B5CE6] hover:text-white"
+                }`}
               >
-                {trips.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.emoji} {t.title}
-                  </option>
-                ))}
-              </select>
-            )}
+                <Globe2 className="w-3.5 h-3.5" />
+                {activeTrip.isPublished
+                  ? "Đang công khai cho Clone ✓"
+                  : "Úp công khai cho Clone"}
+              </button>
+
+              {trips.length > 1 && (
+                <select
+                  value={activeTrip.id}
+                  onChange={(e) => {
+                    setActiveTripId(e.target.value);
+                    setSelectedDayIdx(0);
+                  }}
+                  className="px-3.5 py-2 rounded-2xl bg-[#FAF8F5] border border-zinc-200 text-xs font-bold text-zinc-800 focus:outline-none focus:border-[#5B5CE6]"
+                >
+                  {trips.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.emoji} {t.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -827,6 +862,7 @@ export default function WandrHomePage() {
                 onAddReview={handleAddReview}
                 onToggleLikeReview={handleToggleLikeReview}
                 onCloneTrip={handleCloneTrip}
+                onTogglePublishTrip={handleTogglePublishTrip}
               />
             </motion.div>
           )}

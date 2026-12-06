@@ -49,6 +49,7 @@ interface CommunityHubProps {
   onAddReview: (rev: WandrReview) => void;
   onToggleLikeReview: (id: string) => void;
   onCloneTrip: (trip: Trip) => void;
+  onTogglePublishTrip: (trip: Trip) => void;
 }
 
 export default function CommunityHub({
@@ -64,9 +65,11 @@ export default function CommunityHub({
   onAddReview,
   onToggleLikeReview,
   onCloneTrip,
+  onTogglePublishTrip,
 }: CommunityHubProps) {
   const [confettiKey, setConfettiKey] = useState(0);
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [showPublishPicker, setShowPublishPicker] = useState(false);
   const [badgeFilter, setBadgeFilter] = useState<
     "all" | "unlocked" | "vietnam" | "world"
   >("all");
@@ -150,6 +153,45 @@ export default function CommunityHub({
       })),
     };
     incrementCuratedTripClones(row);
+    setConfettiKey((k) => k + 1);
+    onCloneTrip(cloned);
+  };
+
+  const publishedUserTrips = React.useMemo(
+    () => trips.filter((t) => t.isPublished),
+    [trips]
+  );
+
+  const handleCloneUserTrip = (src: Trip) => {
+    const cloned: Trip = {
+      ...src,
+      id: `trip-clone-${Date.now()}`,
+      title: `${src.title} (Bản Clone)`,
+      isPublished: false,
+      cloneCount: 0,
+      members: [
+        {
+          id: `owner-${Date.now()}`,
+          name: currentUserName,
+          avatar: "😎",
+          role: "owner",
+          color: "#5B5CE6",
+        },
+      ],
+      polls: [],
+      messages: [],
+      checklist: [],
+      expenses: [],
+      days: (src.days || []).map((d, dIdx) => ({
+        ...d,
+        id: `day-${Date.now()}-${dIdx}`,
+        stops: (d.stops || []).map((s, sIdx) => ({
+          ...s,
+          stopId: `stop-${Date.now()}-${dIdx}-${sIdx}`,
+          done: false,
+        })),
+      })),
+    };
     setConfettiKey((k) => k + 1);
     onCloneTrip(cloned);
   };
@@ -343,20 +385,124 @@ export default function CommunityHub({
     <div className="space-y-7">
       <ConfettiBurst triggerKey={confettiKey} />
 
-      {/* Section 1: Starter Cloneable Templates */}
+      {/* Section 1: Cloneable Community & Official Trips + Publish Your Own */}
       <div className="space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B5CE6]">
-              <Sparkles className="w-3.5 h-3.5" /> Lịch trình gợi ý để Clone nhanh
+              <Sparkles className="w-3.5 h-3.5" /> Lịch trình cộng đồng & Chính thức
             </div>
             <h2 className="font-display text-2xl font-extrabold text-zinc-900">
-              Clone khung lịch trình và tự chỉnh theo ý bạn
+              Clone khung lịch trình hoặc chia sẻ chuyến đi của bạn
             </h2>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowPublishPicker((v) => !v)}
+            className="tactile-btn inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#5B5CE6] text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            {showPublishPicker ? "Đóng bảng chia sẻ" : "Úp chuyến đi của bạn"}
+          </button>
         </div>
 
+        {/* Publish Your Trip Picker Drawer */}
+        {showPublishPicker && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="clean-card rounded-3xl p-5 space-y-3 border-indigo-200 bg-[#EEF2FF]/40"
+          >
+            <div>
+              <h3 className="font-display text-sm font-extrabold text-zinc-900">
+                Chọn chuyến đi bạn muốn công khai cho mọi người Clone
+              </h3>
+              <p className="text-xs text-zinc-600 mt-0.5">
+                Khi người khác bấm Clone, chỉ lịch trình & điểm dừng được nhân bản — tin nhắn chat, chi tiêu và thành viên của bạn luôn được giữ riêng tư!
+              </p>
+            </div>
+            {trips.length === 0 ? (
+              <p className="text-xs text-zinc-500">
+                Bạn chưa có chuyến đi nào. Hãy bấm &ldquo;Lên kèo mới&rdquo; ở góc trên trước nhé!
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {trips.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-3.5 rounded-2xl bg-white border border-zinc-200/80 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-zinc-900 truncate">
+                        {t.emoji} {t.title}
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        {t.days.length} ngày ·{" "}
+                        {t.days.reduce((s, d) => s + d.stops.length, 0)} điểm
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTogglePublishTrip(t);
+                        if (!t.isPublished) setConfettiKey((k) => k + 1);
+                      }}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                        t.isPublished
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                          : "bg-[#5B5CE6] text-white hover:bg-[#4F46E5]"
+                      }`}
+                    >
+                      {t.isPublished ? "Đang công khai ✓" : "Đăng công khai"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* User-published Community Trips */}
+          {publishedUserTrips.map((ut) => (
+            <TiltCard3D
+              key={`pub-${ut.id}`}
+              maxTilt={5}
+              className="rounded-3xl p-5 border-[1.5px] border-emerald-200/80 bg-gradient-to-br from-[#ECFDF5] via-white to-[#F0FDF4] shadow-sm flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                    🌍 Cộng đồng chia sẻ
+                  </span>
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {ut.days.length} ngày
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-display font-extrabold text-base text-zinc-900 leading-snug">
+                    {ut.emoji} {ut.title}
+                  </h3>
+                  <p className="text-xs text-zinc-600 mt-1">
+                    Bởi <strong>{ut.publishedByName || ut.members[0]?.name || "Thành viên ViVu"}</strong> ·{" "}
+                    {ut.days.reduce((s, d) => s + d.stops.length, 0)} điểm ·{" "}
+                    <strong className="text-zinc-900">
+                      {formatCompactVND(ut.totalBudget)}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleCloneUserTrip(ut)}
+                className="tactile-btn w-full py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Clone chuyến đi này
+              </button>
+            </TiltCard3D>
+          ))}
           {/* Official Trips Curated by Admin */}
           {curatedTrips.map((row) => (
             <TiltCard3D
