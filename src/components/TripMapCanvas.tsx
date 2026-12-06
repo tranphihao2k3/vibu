@@ -441,7 +441,7 @@ export default function TripMapCanvas({ trip }: TripMapCanvasProps) {
 
       {/* Main Map + Details */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-slate-200 bg-[#F1F5F9] h-[420px] sm:h-[500px]">
+        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-slate-200 bg-[#F1F5F9] h-[340px] sm:h-[480px]">
           <div ref={mapContainerRef} className="w-full h-full z-0" />
 
           {/* Route calculation badge */}

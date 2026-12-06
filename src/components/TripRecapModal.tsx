@@ -124,7 +124,7 @@ export default function TripRecapModal({
             initial={{ scale: 0.92, y: 20 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.92, y: 20 }}
-            className={`relative w-full max-w-[380px] h-[620px] rounded-[36px] bg-gradient-to-br ${current.bg} text-white p-6 flex flex-col justify-between shadow-2xl overflow-hidden`}
+            className={`relative w-full max-w-[380px] h-[min(600px,86vh)] rounded-[32px] sm:rounded-[36px] bg-gradient-to-br ${current.bg} text-white p-5 sm:p-6 flex flex-col justify-between shadow-2xl overflow-hidden`}
           >
             {/* Story Progress Bars */}
             <div className="space-y-4 relative z-20">

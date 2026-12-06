@@ -13,6 +13,26 @@
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+/* Hide ugly scrollbars on horizontal chip rails (mobile-first) */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area bottom padding for iPhone home indicator */
+.mobile-safe-bottom {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 body {

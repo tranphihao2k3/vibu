@@ -477,7 +477,7 @@ export default function WandrHomePage() {
     activeTab !== "explore" && activeTab !== "community" && Boolean(activeTrip);
 
   return (
-    <div className="min-h-screen flex flex-col pb-24 lg:pb-14 text-zinc-900">
+    <div className="min-h-screen flex flex-col pb-28 lg:pb-14 text-zinc-900">
       {/* Smooth GenZ Splash Loading Screen */}
       <WandrSplashLoader />
 
@@ -490,7 +490,7 @@ export default function WandrHomePage() {
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-[#FAF8F5]/90 backdrop-blur-xl border-b border-zinc-200/70">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-15 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand Logo ViVu */}
           <motion.button
             whileHover={{ scale: 1.03 }}
@@ -598,10 +598,11 @@ export default function WandrHomePage() {
                 setModalPin(null);
                 setCreateModalOpen(true);
               }}
-              className="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#FF6B4A] hover:bg-[#F25A38] text-white text-xs font-bold cursor-pointer"
+              className="tactile-btn inline-flex items-center gap-1 px-3 sm:px-3.5 py-2 rounded-2xl bg-[#FF6B4A] hover:bg-[#F25A38] text-white text-xs font-bold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Lên kèo mới</span>
+              <span className="hidden sm:inline">Lên kèo mới</span>
+              <span className="sm:hidden">Mới</span>
             </button>
           </div>
         </div>
@@ -1120,7 +1121,13 @@ export default function WandrHomePage() {
       </main>
 
       {/* Mobile / Tablet Bottom Navigation (5 crisp buttons, zero clipping) */}
-      <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40">
+      {mobileMoreOpen && (
+        <div
+          onClick={() => setMobileMoreOpen(false)}
+          className="lg:hidden fixed inset-0 z-30 bg-zinc-950/20 backdrop-blur-[1px]"
+        />
+      )}
+      <div className="lg:hidden fixed mobile-safe-bottom left-3 right-3 z-40">
         <AnimatePresence>
           {mobileMoreOpen && (
             <motion.div

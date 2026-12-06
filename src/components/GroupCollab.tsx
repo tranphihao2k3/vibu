@@ -367,7 +367,7 @@ export default function GroupCollab({
             ))}
 
             {/* Real Account Lookup Input */}
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <div className="relative flex items-center">
                 {searchingProfiles ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5B5CE6] absolute left-3" />
@@ -379,13 +379,13 @@ export default function GroupCollab({
                   value={memberQuery}
                   onChange={(e) => setMemberQuery(e.target.value)}
                   placeholder="Tìm Tên, SĐT, @username hoặc Email..."
-                  className="w-64 pl-8 pr-3 py-1.5 rounded-full bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                  className="w-full sm:w-64 pl-8 pr-3 py-2 sm:py-1.5 rounded-full bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
                 />
               </div>
 
               {/* Search Dropdown of Real Registered Profiles */}
               {(foundProfiles.length > 0 || (searchTouched && !searchingProfiles)) && (
-                <div className="absolute left-0 top-full mt-1.5 w-72 rounded-2xl bg-white border border-zinc-200 shadow-xl z-30 p-1.5 space-y-1">
+                <div className="absolute left-0 right-0 sm:right-auto top-full mt-1.5 sm:w-72 rounded-2xl bg-white border border-zinc-200 shadow-xl z-30 p-1.5 space-y-1">
                   {foundProfiles.length === 0 ? (
                     <div className="p-2.5 text-[11px] text-zinc-500 leading-relaxed">
                       Không tìm thấy tài khoản ViVu khớp &ldquo;{memberQuery}&rdquo;. Hãy bấm{" "}
@@ -625,7 +625,7 @@ export default function GroupCollab({
         </div>
 
         {/* Middle: Trip Mini Chat */}
-        <div className="lg:col-span-4 flex flex-col clean-card rounded-3xl p-4 h-[520px]">
+        <div className="lg:col-span-4 flex flex-col clean-card rounded-3xl p-4 h-[410px] lg:h-[520px]">
           <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
             <h3 className="font-display text-sm font-extrabold text-zinc-900 flex items-center gap-1.5">
               <MessageCircle className="w-4 h-4 text-[#5B5CE6]" /> Chat nhóm chuyến đi
@@ -737,7 +737,7 @@ export default function GroupCollab({
         </div>
 
         {/* Right: Packing Checklist */}
-        <div className="lg:col-span-3 clean-card rounded-3xl p-4 flex flex-col gap-3 h-[520px]">
+        <div className="lg:col-span-3 clean-card rounded-3xl p-4 flex flex-col gap-3 h-[410px] lg:h-[520px]">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-sm font-extrabold text-zinc-900">

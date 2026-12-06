@@ -302,11 +302,12 @@ export default function Globe3D({
   }, [pins]);
 
   return (
-    <div className="relative w-full h-[390px] sm:h-[460px] rounded-[32px] bg-gradient-to-br from-[#EEF2FF] via-[#F7F1FF] to-[#FFF1E9] border-[1.5px] border-indigo-200/60 overflow-hidden select-none shadow-sm">
+    <div className="relative w-full h-[340px] sm:h-[450px] rounded-[28px] sm:rounded-[32px] bg-gradient-to-br from-[#EEF2FF] via-[#F7F1FF] to-[#FFF1E9] border-[1.5px] border-indigo-200/60 overflow-hidden select-none shadow-sm">
       {/* Instructional pill */}
-      <div className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-zinc-200/80 text-xs font-semibold text-zinc-700 shadow-xs">
-        <Compass className="w-3.5 h-3.5 text-[#5B5CE6]" />
-        Kéo xoay địa cầu 3D · Chọn pin để lên kèo
+      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md border border-zinc-200/80 text-[11px] sm:text-xs font-semibold text-zinc-700 shadow-xs">
+        <Compass className="w-3.5 h-3.5 text-[#5B5CE6] shrink-0" />
+        <span className="sm:hidden">Xoay địa cầu · Chọn pin</span>
+        <span className="hidden sm:inline">Kéo xoay địa cầu 3D · Chọn pin để lên kèo</span>
       </div>
 
       {/* Three.js Canvas */}
