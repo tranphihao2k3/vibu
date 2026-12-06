@@ -302,20 +302,22 @@ export function evaluateUnlockedBadges(
 ): Set<string> {
   const unlocked = new Set<string>();
 
-  // Only count REAL published reviews for location/province badges
-  const reviewCorpusParts: string[] = [];
   for (const r of reviews) {
-    reviewCorpusParts.push(r.destination, r.placeName, r.comment);
-  }
-  const reviewCorpus = normalizeBadgeText(reviewCorpusParts.join(" | "));
-
-  for (const badge of allBadges) {
-    if (
-      badge.keywords &&
-      badge.keywords.length > 0 &&
-      badge.keywords.some((kw) => reviewCorpus.includes(normalizeBadgeText(kw)))
-    ) {
-      unlocked.add(badge.id);
+    // 1. Exact unlock from the badge explicitly selected by the user when reviewing
+    if (r.badgeId) {
+      unlocked.add(r.badgeId);
+      continue;
+    }
+    // 2. Fallback for older reviews without badgeId: match ONLY destination (never comment text)
+    const destNorm = normalizeBadgeText(r.destination || "");
+    for (const badge of allBadges) {
+      if (
+        badge.keywords &&
+        badge.keywords.length > 0 &&
+        badge.keywords.some((kw) => destNorm.includes(normalizeBadgeText(kw)))
+      ) {
+        unlocked.add(badge.id);
+      }
     }
   }
 

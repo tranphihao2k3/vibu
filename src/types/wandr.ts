@@ -169,6 +169,8 @@ export interface WandrReview {
   createdAt: string;
   comment: string;
   photoUrl?: string;
+  badgeId?: string;
+  badgeLabel?: string;
   tags: string[];
   ratingGoogle: number;
   scores: {

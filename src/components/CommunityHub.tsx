@@ -5,12 +5,14 @@ import { motion } from "framer-motion";
 import {
   Award,
   Check,
+  ChevronDown,
   Copy,
   Flame,
   Heart,
   ImagePlus,
   Lock,
   Plus,
+  Search,
   Share2,
   Sparkles,
   Star,
@@ -22,6 +24,7 @@ import CitySearchSelect from "@/components/CitySearchSelect";
 import { COMMUNITY_TEMPLATES } from "@/data/communityData";
 import {
   evaluateUnlockedBadges,
+  normalizeBadgeText,
   TRAVEL_BADGES,
   TravelBadge,
 } from "@/data/badgesData";
@@ -75,6 +78,9 @@ export default function CommunityHub({
   const [comment, setComment] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [selectedBadgeId, setSelectedBadgeId] = useState<string>("");
+  const [badgePickerOpen, setBadgePickerOpen] = useState(false);
+  const [badgeSearchQuery, setBadgeSearchQuery] = useState("");
   const [scoreView, setScoreView] = useState(5);
   const [scoreFood, setScoreFood] = useState(4.5);
   const [scorePrice, setScorePrice] = useState(4.5);
@@ -184,6 +190,8 @@ export default function CommunityHub({
     e.preventDefault();
     if (!placeName.trim() || !comment.trim()) return;
 
+    const chosenBadge = allBadges.find((b) => b.id === selectedBadgeId);
+
     const newRev: WandrReview = {
       id: `rev-${Date.now()}`,
       placeId: `wandr_${Date.now()}`,
@@ -195,6 +203,8 @@ export default function CommunityHub({
       createdAt: new Date().toLocaleDateString("vi-VN"),
       comment: comment.trim(),
       photoUrl: photoDataUrl || undefined,
+      badgeId: chosenBadge?.id,
+      badgeLabel: chosenBadge ? `${chosenBadge.emoji} ${chosenBadge.title}` : undefined,
       tags: [scoreVibe >= 4.5 ? "Sống ảo đỉnh" : "Đáng thử"],
       ratingGoogle: 4.5,
       scores: {
@@ -215,6 +225,9 @@ export default function CommunityHub({
     setComment("");
     setPhotoDataUrl(null);
     setPhotoError(null);
+    setSelectedBadgeId("");
+    setBadgeSearchQuery("");
+    setBadgePickerOpen(false);
     setShowReviewForm(false);
   };
 
@@ -232,6 +245,25 @@ export default function CommunityHub({
     }));
     return [...mappedCustom, ...TRAVEL_BADGES];
   }, [customBadges]);
+
+  const selectableLocationBadges = React.useMemo(
+    () => allBadges.filter((b) => b.group !== "achievement"),
+    [allBadges]
+  );
+
+  const filteredPickerBadges = React.useMemo(() => {
+    const q = normalizeBadgeText(badgeSearchQuery.trim());
+    if (!q) return selectableLocationBadges;
+    return selectableLocationBadges.filter(
+      (b) =>
+        normalizeBadgeText(b.title).includes(q) ||
+        normalizeBadgeText(b.location).includes(q)
+    );
+  }, [selectableLocationBadges, badgeSearchQuery]);
+
+  const selectedBadgeObj = selectableLocationBadges.find(
+    (b) => b.id === selectedBadgeId
+  );
 
   const unlockedSet = React.useMemo(
     () =>
@@ -428,6 +460,90 @@ export default function CommunityHub({
                 />
               </div>
 
+              {/* Searchable Badge Picker to unlock exact badge */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBadgePickerOpen((v) => !v)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EEF2FF]/60 hover:bg-[#EEF2FF] border border-indigo-200/80 text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Award className="w-4 h-4 text-[#5B5CE6] shrink-0" />
+                    <span className="truncate font-bold text-zinc-800">
+                      {selectedBadgeObj
+                        ? `${selectedBadgeObj.emoji} Mở khoá: ${selectedBadgeObj.title} (${selectedBadgeObj.location})`
+                        : "Chọn Huy hiệu địa danh muốn mở khoá kèm bài review..."}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#5B5CE6] shrink-0 transition-transform ${
+                      badgePickerOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {badgePickerOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-2xl bg-white border border-zinc-200 shadow-xl overflow-hidden">
+                    <div className="p-2 border-b border-zinc-100">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={badgeSearchQuery}
+                          onChange={(e) => setBadgeSearchQuery(e.target.value)}
+                          placeholder="Tìm huy hiệu hoặc tên tỉnh thành..."
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto p-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedBadgeId("");
+                          setBadgePickerOpen(false);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl text-xs text-left text-zinc-500 hover:bg-zinc-50 cursor-pointer"
+                      >
+                        Không gắn huy hiệu
+                      </button>
+                      {filteredPickerBadges.map((b) => {
+                        const isPicked = b.id === selectedBadgeId;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedBadgeId(b.id);
+                              if (!destination) setDestination(b.location);
+                              setBadgePickerOpen(false);
+                              setBadgeSearchQuery("");
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                              isPicked
+                                ? "bg-[#EEF2FF] text-[#5B5CE6] font-bold"
+                                : "text-zinc-800 hover:bg-zinc-50"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="text-base">{b.emoji}</span>
+                              <span className="truncate">
+                                <strong>{b.title}</strong>{" "}
+                                <span className="text-zinc-400 font-normal">
+                                  · {b.location}
+                                </span>
+                              </span>
+                            </span>
+                            {isPicked && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <textarea
                 required
                 rows={3}
@@ -575,6 +691,11 @@ export default function CommunityHub({
                     )}
 
                     <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {rev.badgeLabel && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#EEF2FF] border border-indigo-200 text-[#5B5CE6] font-bold">
+                          🏅 {rev.badgeLabel}
+                        </span>
+                      )}
                       <span className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/70 text-zinc-700 font-semibold">
                         View {rev.scores.view}
                       </span>
