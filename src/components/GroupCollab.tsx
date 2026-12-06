@@ -666,8 +666,21 @@ export default function GroupCollab({
                       isMe ? "items-end" : "items-start"
                     }`}
                   >
-                    <span className="text-[10px] text-zinc-400 mb-0.5 px-1">
-                      {m.senderAvatar} {m.senderName} · {m.time}
+                    <span className="text-[10px] text-zinc-400 mb-1 px-1 flex items-center gap-1.5">
+                      {m.senderAvatar?.startsWith("http") ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={m.senderAvatar}
+                          alt={m.senderName}
+                          referrerPolicy="no-referrer"
+                          className="w-4 h-4 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span>{m.senderAvatar}</span>
+                      )}
+                      <span>
+                        {m.senderName} · {m.time}
+                      </span>
                     </span>
                     <div
                       className={`max-w-[85%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed ${
