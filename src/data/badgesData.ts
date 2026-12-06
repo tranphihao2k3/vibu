@@ -23,7 +23,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#ECFDF5] border-emerald-200",
     keywords: ["da lat", "dalat", "lam dong"],
-    hint: "Tạo chuyến đi hoặc review Đà Lạt",
+    hint: "Đăng 1 bài review tại Đà Lạt",
   },
   {
     id: "vn-phuquoc",
@@ -34,7 +34,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#EFF6FF] border-sky-200",
     keywords: ["phu quoc", "kien giang"],
-    hint: "Tạo chuyến đi hoặc review Phú Quốc",
+    hint: "Đăng 1 bài review tại Phú Quốc",
   },
   {
     id: "vn-danang",
@@ -45,7 +45,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#EEF2FF] border-indigo-200",
     keywords: ["da nang", "danang"],
-    hint: "Tạo chuyến đi hoặc review Đà Nẵng",
+    hint: "Đăng 1 bài review tại Đà Nẵng",
   },
   {
     id: "vn-hoian",
@@ -56,7 +56,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#FEFCE8] border-amber-200",
     keywords: ["hoi an", "quang nam"],
-    hint: "Tạo chuyến đi hoặc review Hội An",
+    hint: "Đăng 1 bài review tại Hội An",
   },
   {
     id: "vn-sapa",
@@ -67,7 +67,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#F5F3FF] border-violet-200",
     keywords: ["sa pa", "sapa", "lao cai", "fansipan"],
-    hint: "Tạo chuyến đi hoặc review Sa Pa",
+    hint: "Đăng 1 bài review tại Sa Pa",
   },
   {
     id: "vn-halong",
@@ -78,7 +78,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#ECFEFF] border-cyan-200",
     keywords: ["ha long", "quang ninh"],
-    hint: "Tạo chuyến đi hoặc review Hạ Long",
+    hint: "Đăng 1 bài review tại Hạ Long",
   },
   {
     id: "vn-hanoi",
@@ -89,7 +89,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#FDF2F8] border-pink-200",
     keywords: ["ha noi", "hanoi"],
-    hint: "Tạo chuyến đi hoặc review Hà Nội",
+    hint: "Đăng 1 bài review tại Hà Nội",
   },
   {
     id: "vn-hcm",
@@ -100,7 +100,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#FFF4EE] border-orange-200",
     keywords: ["ho chi minh", "sai gon", "tphcm", "saigon"],
-    hint: "Tạo chuyến đi hoặc review TP.HCM",
+    hint: "Đăng 1 bài review tại TP.HCM",
   },
   {
     id: "vn-cantho",
@@ -111,7 +111,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#ECFDF5] border-teal-200",
     keywords: ["can tho", "cai rang", "mien tay"],
-    hint: "Tạo chuyến đi hoặc review Cần Thơ",
+    hint: "Đăng 1 bài review tại Cần Thơ",
   },
   {
     id: "vn-hue",
@@ -122,7 +122,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#FAF5FF] border-purple-200",
     keywords: ["hue", "thua thien hue"],
-    hint: "Tạo chuyến đi hoặc review Huế",
+    hint: "Đăng 1 bài review tại Huế",
   },
   {
     id: "vn-nhatrang",
@@ -133,7 +133,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#EFF6FF] border-blue-200",
     keywords: ["nha trang", "khanh hoa"],
-    hint: "Tạo chuyến đi hoặc review Nha Trang",
+    hint: "Đăng 1 bài review tại Nha Trang",
   },
   {
     id: "vn-hagiang",
@@ -144,7 +144,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Cực hiếm",
     bg: "bg-[#FEF2F2] border-rose-200",
     keywords: ["ha giang", "dong van", "ma pi leng"],
-    hint: "Tạo chuyến đi hoặc review Hà Giang",
+    hint: "Đăng 1 bài review tại Hà Giang",
   },
   {
     id: "vn-vungtau",
@@ -155,7 +155,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Phổ thông",
     bg: "bg-[#ECFEFF] border-sky-200",
     keywords: ["vung tau", "ba ria", "con dao"],
-    hint: "Tạo chuyến đi hoặc review Vũng Tàu",
+    hint: "Đăng 1 bài review tại Vũng Tàu",
   },
   {
     id: "vn-ninhbinh",
@@ -166,7 +166,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#F0FDF4] border-green-200",
     keywords: ["ninh binh", "trang an", "tam coc"],
-    hint: "Tạo chuyến đi hoặc review Ninh Bình",
+    hint: "Đăng 1 bài review tại Ninh Bình",
   },
 
   // --- 6 HUY HIỆU QUỐC TẾ ---
@@ -179,7 +179,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Cực hiếm",
     bg: "bg-[#FDF2F8] border-pink-200",
     keywords: ["tokyo", "osaka", "kyoto", "nhat ban", "japan"],
-    hint: "Tạo chuyến đi hoặc review Nhật Bản",
+    hint: "Đăng 1 bài review tại Nhật Bản",
   },
   {
     id: "world-seoul",
@@ -190,7 +190,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Cực hiếm",
     bg: "bg-[#EEF2FF] border-indigo-200",
     keywords: ["seoul", "busan", "jeju", "han quoc", "korea"],
-    hint: "Tạo chuyến đi hoặc review Hàn Quốc",
+    hint: "Đăng 1 bài review tại Hàn Quốc",
   },
   {
     id: "world-bangkok",
@@ -201,7 +201,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#FFF4EE] border-orange-200",
     keywords: ["bangkok", "chiang mai", "phuket", "thai lan", "thailand"],
-    hint: "Tạo chuyến đi hoặc review Thái Lan",
+    hint: "Đăng 1 bài review tại Thái Lan",
   },
   {
     id: "world-singapore",
@@ -212,7 +212,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Hiếm",
     bg: "bg-[#FEF2F2] border-red-200",
     keywords: ["singapore"],
-    hint: "Tạo chuyến đi hoặc review Singapore",
+    hint: "Đăng 1 bài review tại Singapore",
   },
   {
     id: "world-bali",
@@ -223,7 +223,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Cực hiếm",
     bg: "bg-[#ECFDF5] border-emerald-200",
     keywords: ["bali", "indonesia"],
-    hint: "Tạo chuyến đi hoặc review Bali",
+    hint: "Đăng 1 bài review tại Bali",
   },
   {
     id: "world-paris",
@@ -234,7 +234,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
     rarity: "Cực hiếm",
     bg: "bg-[#FEFCE8] border-amber-200",
     keywords: ["paris", "phap", "france"],
-    hint: "Tạo chuyến đi hoặc review Paris",
+    hint: "Đăng 1 bài review tại Paris",
   },
 
   // --- 4 HUY HIỆU THÀNH TỰU ---
@@ -280,7 +280,7 @@ export const TRAVEL_BADGES: TravelBadge[] = [
   },
 ];
 
-function normalizeText(s: string): string {
+export function normalizeBadgeText(s: string): string {
   return s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -289,31 +289,32 @@ function normalizeText(s: string): string {
     .toLowerCase();
 }
 
+/**
+ * Điều kiện mở khoá Huy hiệu địa danh:
+ * Người dùng phải đăng ít nhất 1 bài Review kèm địa danh/tỉnh thành tương ứng!
+ */
 export function evaluateUnlockedBadges(
   trips: Trip[],
   reviews: WandrReview[],
   completedStopsCount: number,
-  expensesCount: number
+  expensesCount: number,
+  allBadges: TravelBadge[] = TRAVEL_BADGES
 ): Set<string> {
   const unlocked = new Set<string>();
 
-  // Build searchable corpus from user's real trips & reviews
-  const corpusParts: string[] = [];
-  for (const t of trips) {
-    corpusParts.push(t.destination, t.country, t.title);
-    for (const d of t.days) {
-      for (const s of d.stops) {
-        corpusParts.push(s.name, s.address);
-      }
-    }
-  }
+  // Only count REAL published reviews for location/province badges
+  const reviewCorpusParts: string[] = [];
   for (const r of reviews) {
-    corpusParts.push(r.destination, r.placeName);
+    reviewCorpusParts.push(r.destination, r.placeName, r.comment);
   }
-  const corpus = normalizeText(corpusParts.join(" | "));
+  const reviewCorpus = normalizeBadgeText(reviewCorpusParts.join(" | "));
 
-  for (const badge of TRAVEL_BADGES) {
-    if (badge.keywords && badge.keywords.some((kw) => corpus.includes(kw))) {
+  for (const badge of allBadges) {
+    if (
+      badge.keywords &&
+      badge.keywords.length > 0 &&
+      badge.keywords.some((kw) => reviewCorpus.includes(normalizeBadgeText(kw)))
+    ) {
       unlocked.add(badge.id);
     }
   }

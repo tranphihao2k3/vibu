@@ -40,7 +40,9 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import {
   AdRow,
   CuratedTripRow,
+  CustomBadgeRow,
   fetchActiveAds,
+  fetchActiveBadges,
   fetchActiveCuratedTrips,
   fetchSiteSettings,
   SiteSettingsRow,
@@ -89,6 +91,7 @@ export default function WandrHomePage() {
   const [headerAvatarFailed, setHeaderAvatarFailed] = useState(false);
   const [activeAds, setActiveAds] = useState<AdRow[]>([]);
   const [curatedTrips, setCuratedTrips] = useState<CuratedTripRow[]>([]);
+  const [customBadges, setCustomBadges] = useState<CustomBadgeRow[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettingsRow | null>(null);
 
   // 1. Hydrate local cache + Supabase Cloud + Realtime subscription
@@ -168,9 +171,10 @@ export default function WandrHomePage() {
       }
     });
 
-    // Fetch Admin-published Ads, Curated Official Trips & Global Announcement
+    // Fetch Admin-published Ads, Curated Official Trips, Custom Badges & Global Announcement
     fetchActiveAds().then(setActiveAds);
     fetchActiveCuratedTrips().then(setCuratedTrips);
+    fetchActiveBadges().then(setCustomBadges);
     fetchSiteSettings().then(setSiteSettings);
 
     // Supabase Realtime subscription for collaborative trip & review updates
@@ -814,6 +818,7 @@ export default function WandrHomePage() {
                 trips={trips}
                 reviews={reviews}
                 curatedTrips={curatedTrips}
+                customBadges={customBadges}
                 currentUserName={currentUserName}
                 currentUserHandle={currentUserHandle}
                 tripsCount={trips.length}

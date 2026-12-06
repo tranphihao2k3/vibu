@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Activity,
   ArrowLeft,
+  Award,
   Ban,
   Bell,
   CheckCircle2,
@@ -31,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import ViVuLogo from "@/components/ViVuLogo";
+import CitySearchSelect from "@/components/CitySearchSelect";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import { isAdminEmail } from "@/lib/adminConfig";
 import {
@@ -38,6 +40,7 @@ import {
   AdRow,
   AdminProfileRow,
   CuratedTripRow,
+  CustomBadgeRow,
 } from "@/lib/adminServices";
 import { Trip, WandrReview } from "@/types/wandr";
 import { formatCompactVND } from "@/lib/routeUtils";
@@ -79,6 +82,7 @@ type AdminSection =
   | "overview"
   | "users"
   | "curated"
+  | "badges"
   | "ads"
   | "trips"
   | "reviews"
@@ -105,7 +109,17 @@ export default function ViVuAdminPage() {
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
   const [curatedTrips, setCuratedTrips] = useState<CuratedTripRow[]>([]);
+  const [customBadges, setCustomBadges] = useState<CustomBadgeRow[]>([]);
   const [ads, setAds] = useState<AdRow[]>([]);
+
+  // Badge Creator Form
+  const [bTitle, setBTitle] = useState("");
+  const [bEmoji, setBEmoji] = useState("🏅");
+  const [bLocation, setBLocation] = useState("");
+  const [bKeywords, setBKeywords] = useState("");
+  const [bGroup, setBGroup] = useState<"vietnam" | "world">("vietnam");
+  const [bRarity, setBRarity] = useState<"Phổ thông" | "Hiếm" | "Cực hiếm">("Hiếm");
+  const [bBg, setBBg] = useState("bg-[#EEF2FF] border-indigo-200");
 
   // Site announcement banner
   const [announcementText, setAnnouncementText] = useState("");
@@ -185,6 +199,7 @@ export default function ViVuAdminPage() {
         profilesRes,
         curatedRes,
         adsRes,
+        badgesRes,
         settingsRes,
       ] = await Promise.all([
         supabase
@@ -208,6 +223,10 @@ export default function ViVuAdminPage() {
           .select("*")
           .order("created_at", { ascending: false }),
         supabase
+          .from("vivu_badges")
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase
           .from("vivu_settings")
           .select("*")
           .eq("id", "global")
@@ -218,12 +237,13 @@ export default function ViVuAdminPage() {
       if (reviewsRes.data) setReviews(reviewsRes.data as ReviewRow[]);
       if (profilesRes.data) setProfiles(profilesRes.data as AdminProfileRow[]);
 
-      if (curatedRes.error || adsRes.error) {
+      if (curatedRes.error || adsRes.error || badgesRes.error) {
         setMissingAdminTables(true);
       } else {
         setMissingAdminTables(false);
         if (curatedRes.data) setCuratedTrips(curatedRes.data as CuratedTripRow[]);
         if (adsRes.data) setAds(adsRes.data as AdRow[]);
+        if (badgesRes.data) setCustomBadges(badgesRes.data as CustomBadgeRow[]);
       }
 
       if (settingsRes.data) {
@@ -512,6 +532,61 @@ export default function ViVuAdminPage() {
     }
   };
 
+  const handleCreateBadge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !bTitle.trim() || !bLocation.trim()) return;
+
+    const kwList = (bKeywords.trim() || bLocation.trim())
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const row: Omit<CustomBadgeRow, "created_at"> = {
+      id: `badge-${Date.now()}`,
+      emoji: bEmoji.trim() || "🏅",
+      title: bTitle.trim(),
+      location: bLocation.trim(),
+      badge_group: bGroup,
+      rarity: bRarity,
+      bg: bBg,
+      keywords: kwList,
+      is_active: true,
+    };
+
+    const { error } = await supabase.from("vivu_badges").insert(row);
+    if (!error) {
+      setCustomBadges((prev) => [
+        { ...row, created_at: new Date().toISOString() },
+        ...prev,
+      ]);
+      setBTitle("");
+      setBLocation("");
+      setBKeywords("");
+    }
+  };
+
+  const handleToggleBadge = async (row: CustomBadgeRow) => {
+    if (!supabase) return;
+    const next = !row.is_active;
+    const { error } = await supabase
+      .from("vivu_badges")
+      .update({ is_active: next })
+      .eq("id", row.id);
+    if (!error) {
+      setCustomBadges((prev) =>
+        prev.map((b) => (b.id === row.id ? { ...b, is_active: next } : b))
+      );
+    }
+  };
+
+  const handleDeleteBadge = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.from("vivu_badges").delete().eq("id", id);
+    if (!error) {
+      setCustomBadges((prev) => prev.filter((b) => b.id !== id));
+    }
+  };
+
   const handleCreateAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !adTitle.trim() || !adUrl.trim()) return;
@@ -738,6 +813,7 @@ export default function ViVuAdminPage() {
             { id: "overview", label: "Hiệu suất & Thông báo", icon: <Gauge className="w-3.5 h-3.5" /> },
             { id: "users", label: `Người dùng (${profiles.length})`, icon: <Users className="w-3.5 h-3.5" /> },
             { id: "curated", label: `Trip Admin soạn (${curatedTrips.length})`, icon: <Sparkles className="w-3.5 h-3.5" /> },
+            { id: "badges", label: `Huy hiệu (${customBadges.length})`, icon: <Award className="w-3.5 h-3.5" /> },
             { id: "ads", label: `Quảng cáo (${ads.length})`, icon: <Megaphone className="w-3.5 h-3.5" /> },
             { id: "trips", label: `Trip User (${trips.length})`, icon: <MapPin className="w-3.5 h-3.5" /> },
             { id: "reviews", label: `Reviews (${reviews.length})`, icon: <MessageSquare className="w-3.5 h-3.5" /> },
@@ -1177,6 +1253,168 @@ export default function ViVuAdminPage() {
                           type="button"
                           onClick={() => handleDeleteCurated(row.id)}
                           className="p-1.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3B. BADGES MANAGEMENT */}
+        {activeSection === "badges" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form
+              onSubmit={handleCreateBadge}
+              className="lg:col-span-5 clean-card rounded-3xl p-5 space-y-3 h-fit"
+            >
+              <h2 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-[#5B5CE6]" />
+                Tạo Huy hiệu Tỉnh thành / Địa danh mới
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Người dùng đăng <strong>1 bài review</strong> có địa danh khớp từ khoá sẽ tự động mở khoá huy hiệu này!
+              </p>
+
+              <div className="grid grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={bTitle}
+                  onChange={(e) => setBTitle(e.target.value)}
+                  placeholder="Tên huy hiệu (vd: Chinh Phục Cà Mau)"
+                  className="col-span-3 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+                <input
+                  type="text"
+                  value={bEmoji}
+                  onChange={(e) => setBEmoji(e.target.value)}
+                  placeholder="🏅"
+                  className="px-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-center"
+                />
+              </div>
+
+              <CitySearchSelect
+                value={bLocation}
+                onChange={(city) => {
+                  setBLocation(city);
+                  if (!bKeywords) setBKeywords(city.split("(")[0].trim());
+                }}
+                placeholder="Chọn tỉnh thành / địa danh..."
+              />
+
+              <input
+                type="text"
+                value={bKeywords}
+                onChange={(e) => setBKeywords(e.target.value)}
+                placeholder="Từ khoá nhận diện trong Review (cách nhau dấu phẩy, vd: ca mau, dat mui)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={bGroup}
+                  onChange={(e) =>
+                    setBGroup(e.target.value as "vietnam" | "world")
+                  }
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-semibold"
+                >
+                  <option value="vietnam">🇻🇳 Việt Nam</option>
+                  <option value="world">🌍 Quốc tế</option>
+                </select>
+                <select
+                  value={bRarity}
+                  onChange={(e) =>
+                    setBRarity(
+                      e.target.value as "Phổ thông" | "Hiếm" | "Cực hiếm"
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-semibold"
+                >
+                  <option value="Phổ thông">Phổ thông</option>
+                  <option value="Hiếm">Hiếm</option>
+                  <option value="Cực hiếm">Cực hiếm</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {[
+                  { label: "Lavender", cls: "bg-[#EEF2FF] border-indigo-200" },
+                  { label: "Mint", cls: "bg-[#ECFDF5] border-emerald-200" },
+                  { label: "Đào", cls: "bg-[#FFF4EE] border-orange-200" },
+                  { label: "Vàng", cls: "bg-[#FEFCE8] border-amber-200" },
+                  { label: "Hồng", cls: "bg-[#FDF2F8] border-pink-200" },
+                ].map((c) => (
+                  <button
+                    key={c.label}
+                    type="button"
+                    onClick={() => setBBg(c.cls)}
+                    className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${c.cls} ${
+                      bBg === c.cls ? "ring-2 ring-zinc-900" : ""
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                className="tactile-btn w-full py-2.5 rounded-2xl bg-[#5B5CE6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Phát hành Huy hiệu mới
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 clean-card rounded-3xl p-5 space-y-3">
+              <h2 className="font-display text-base font-extrabold text-zinc-900">
+                Huy hiệu Admin đã tạo thêm ({customBadges.length})
+              </h2>
+              {customBadges.length === 0 ? (
+                <p className="text-xs text-zinc-500 py-8 text-center">
+                  Chưa có huy hiệu tuỳ chỉnh nào (hệ thống đang có sẵn 24 huy hiệu mặc định). Tạo thêm huy hiệu mới ở bên trái!
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {customBadges.map((b) => (
+                    <div
+                      key={b.id}
+                      className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${b.bg}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-2xl">{b.emoji}</span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-zinc-900 truncate">
+                            {b.title}{" "}
+                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/80 text-zinc-700">
+                              {b.rarity}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-zinc-600 truncate">
+                            {b.location} · Từ khoá: {(b.keywords || []).join(", ")}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBadge(b)}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
+                            b.is_active
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white text-zinc-600 border border-zinc-200"
+                          }`}
+                        >
+                          {b.is_active ? "Đang bật" : "Đang ẩn"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBadge(b.id)}
+                          className="p-1.5 rounded-xl bg-white text-red-600 hover:bg-red-50 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

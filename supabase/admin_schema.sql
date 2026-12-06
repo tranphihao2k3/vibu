@@ -45,7 +45,21 @@ create table if not exists public.vivu_ads (
   created_at timestamptz not null default now()
 );
 
--- 4. Bảng Thông báo toàn hệ thống (1 dòng duy nhất id = 'global')
+-- 4. Bảng Huy hiệu do Admin tạo thêm
+create table if not exists public.vivu_badges (
+  id text primary key,
+  emoji text not null default '🏅',
+  title text not null,
+  location text not null,
+  badge_group text not null default 'vietnam', -- vietnam | world
+  rarity text not null default 'Hiếm', -- Phổ thông | Hiếm | Cực hiếm
+  bg text not null default 'bg-[#EEF2FF] border-indigo-200',
+  keywords text[] not null default '{}',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 5. Bảng Thông báo toàn hệ thống (1 dòng duy nhất id = 'global')
 create table if not exists public.vivu_settings (
   id text primary key,
   announcement_text text not null default '',
@@ -60,6 +74,7 @@ on conflict (id) do nothing;
 -- 5. Bật RLS & Policies
 alter table public.vivu_curated_trips enable row level security;
 alter table public.vivu_ads enable row level security;
+alter table public.vivu_badges enable row level security;
 alter table public.vivu_settings enable row level security;
 
 -- Policies cho profiles (cho phép admin cập nhật kiểm duyệt)
@@ -84,6 +99,14 @@ create policy "Public read ads"
 drop policy if exists "Manage ads" on public.vivu_ads;
 create policy "Manage ads"
   on public.vivu_ads for all using (true) with check (true);
+
+drop policy if exists "Public read badges" on public.vivu_badges;
+create policy "Public read badges"
+  on public.vivu_badges for select using (true);
+
+drop policy if exists "Manage badges" on public.vivu_badges;
+create policy "Manage badges"
+  on public.vivu_badges for all using (true) with check (true);
 
 -- Policies cho vivu_settings
 drop policy if exists "Public read settings" on public.vivu_settings;

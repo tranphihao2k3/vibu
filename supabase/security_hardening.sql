@@ -60,7 +60,14 @@ create policy "Update ad clicks or Admin update"
   on public.vivu_ads for update
   using (true);
 
--- 4. Siết chặt bảng vivu_settings: Ai cũng đọc được thông báo, CHỈ ADMIN được sửa
+-- 4. Siết chặt bảng vivu_badges: Ai cũng xem được, CHỈ ADMIN được tạo/sửa/xoá
+drop policy if exists "Manage badges" on public.vivu_badges;
+create policy "Admin manage badges"
+  on public.vivu_badges for all
+  using (public.is_vivu_admin())
+  with check (public.is_vivu_admin());
+
+-- 5. Siết chặt bảng vivu_settings: Ai cũng đọc được thông báo, CHỈ ADMIN được sửa
 drop policy if exists "Manage settings" on public.vivu_settings;
 
 create policy "Admin manage settings"

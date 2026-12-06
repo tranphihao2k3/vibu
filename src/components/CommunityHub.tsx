@@ -27,6 +27,7 @@ import {
 } from "@/data/badgesData";
 import {
   CuratedTripRow,
+  CustomBadgeRow,
   incrementCuratedTripClones,
 } from "@/lib/adminServices";
 import { CommunityTripTemplate, Trip, WandrReview } from "@/types/wandr";
@@ -36,6 +37,7 @@ interface CommunityHubProps {
   trips: Trip[];
   reviews: WandrReview[];
   curatedTrips?: CuratedTripRow[];
+  customBadges?: CustomBadgeRow[];
   currentUserName: string;
   currentUserHandle: string;
   tripsCount: number;
@@ -50,6 +52,7 @@ export default function CommunityHub({
   trips,
   reviews,
   curatedTrips = [],
+  customBadges = [],
   currentUserName,
   currentUserHandle,
   tripsCount,
@@ -215,40 +218,55 @@ export default function CommunityHub({
     setShowReviewForm(false);
   };
 
+  const allBadges = React.useMemo<TravelBadge[]>(() => {
+    const mappedCustom: TravelBadge[] = customBadges.map((cb) => ({
+      id: cb.id,
+      emoji: cb.emoji || "🏅",
+      title: cb.title,
+      location: cb.location,
+      group: cb.badge_group,
+      rarity: cb.rarity,
+      bg: cb.bg || "bg-[#EEF2FF] border-indigo-200",
+      keywords: cb.keywords?.length ? cb.keywords : [cb.location],
+      hint: `Đăng 1 bài review tại ${cb.location}`,
+    }));
+    return [...mappedCustom, ...TRAVEL_BADGES];
+  }, [customBadges]);
+
   const unlockedSet = React.useMemo(
     () =>
       evaluateUnlockedBadges(
         trips,
         reviews,
         completedStopsCount,
-        expensesCount
+        expensesCount,
+        allBadges
       ),
-    [trips, reviews, completedStopsCount, expensesCount]
+    [trips, reviews, completedStopsCount, expensesCount, allBadges]
   );
 
   const unlockedCount = unlockedSet.size;
-  const badgePct = Math.round((unlockedCount / TRAVEL_BADGES.length) * 100);
+  const badgePct = Math.round((unlockedCount / Math.max(1, allBadges.length)) * 100);
 
   const visibleBadges = React.useMemo(() => {
-    const list = TRAVEL_BADGES.filter((b: TravelBadge) => {
+    const list = allBadges.filter((b: TravelBadge) => {
       if (badgeFilter === "unlocked") return unlockedSet.has(b.id);
       if (badgeFilter === "vietnam") return b.group === "vietnam";
       if (badgeFilter === "world") return b.group === "world";
       return true;
     });
-    // Sort unlocked badges first so user sees their collection right on top
     return [...list].sort(
       (a, b) => Number(unlockedSet.has(b.id)) - Number(unlockedSet.has(a.id))
     );
-  }, [badgeFilter, unlockedSet]);
+  }, [badgeFilter, unlockedSet, allBadges]);
 
   const handleShareBadges = async () => {
-    const unlockedList = TRAVEL_BADGES.filter((b) => unlockedSet.has(b.id));
+    const unlockedList = allBadges.filter((b) => unlockedSet.has(b.id));
     const badgeLine =
       unlockedList.length > 0
         ? unlockedList.map((b) => `${b.emoji} ${b.title}`).join(" · ")
         : "Đang bắt đầu hành trình chinh phục!";
-    const text = `🛂 Hộ chiếu Huy hiệu ViVu của ${currentUserName}\n🏆 Đã mở khoá ${unlockedCount}/${TRAVEL_BADGES.length} huy hiệu (${badgePct}%)\n✨ Bộ sưu tập: ${badgeLine}\n#ViVu #TravelPassport`;
+    const text = `🛂 Hộ chiếu Huy hiệu ViVu của ${currentUserName}\n🏆 Đã mở khoá ${unlockedCount}/${allBadges.length} huy hiệu (${badgePct}%)\n✨ Bộ sưu tập: ${badgeLine}\n#ViVu #TravelPassport`;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -647,7 +665,7 @@ export default function CommunityHub({
                   <Award className="w-4 h-4 text-[#5B5CE6]" /> Bộ sưu tập Huy hiệu
                 </h3>
                 <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Đã mở khoá <strong className="text-[#5B5CE6]">{unlockedCount}/{TRAVEL_BADGES.length}</strong> ({badgePct}%)
+                  Đã mở khoá <strong className="text-[#5B5CE6]">{unlockedCount}/{allBadges.length}</strong> ({badgePct}%) · Đăng review để mở khoá
                 </p>
               </div>
               <button

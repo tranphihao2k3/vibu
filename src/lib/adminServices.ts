@@ -49,6 +49,34 @@ export interface SiteSettingsRow {
   announcement_active: boolean;
 }
 
+export interface CustomBadgeRow {
+  id: string;
+  emoji: string;
+  title: string;
+  location: string;
+  badge_group: "vietnam" | "world";
+  rarity: "Phổ thông" | "Hiếm" | "Cực hiếm";
+  bg: string;
+  keywords: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export async function fetchActiveBadges(): Promise<CustomBadgeRow[]> {
+  if (!supabase || !isSupabaseConfigured) return [];
+  try {
+    const { data, error } = await supabase
+      .from("vivu_badges")
+      .select("*")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false });
+    if (error || !data) return [];
+    return data as CustomBadgeRow[];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchActiveAds(): Promise<AdRow[]> {
   if (!supabase || !isSupabaseConfigured) return [];
   try {
