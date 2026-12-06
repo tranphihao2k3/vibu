@@ -79,6 +79,45 @@ export default function CommunityHub({
   const [commDaysFilter, setCommDaysFilter] = useState<
     "all" | "short" | "medium" | "long"
   >("all");
+
+  // Reviews Search & Filter by Trip Destination / Photo / Vibe
+  const [reviewQuery, setReviewQuery] = useState("");
+  const [reviewCityFilter, setReviewCityFilter] = useState<string>("all");
+  const [reviewOnlyPhoto, setReviewOnlyPhoto] = useState(false);
+
+  const reviewCityOptions = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const t of trips) {
+      if (t.destination?.trim()) set.add(t.destination.trim());
+    }
+    for (const r of reviews) {
+      if (r.destination?.trim()) set.add(r.destination.trim());
+    }
+    return Array.from(set);
+  }, [trips, reviews]);
+
+  const filteredReviews = React.useMemo(() => {
+    const q = normalizeBadgeText(reviewQuery.trim());
+    const cityNorm =
+      reviewCityFilter === "all" ? "" : normalizeBadgeText(reviewCityFilter);
+
+    return reviews.filter((r) => {
+      if (reviewOnlyPhoto && !r.photoUrl) return false;
+      if (cityNorm) {
+        const destNorm = normalizeBadgeText(`${r.destination} ${r.placeName}`);
+        if (!destNorm.includes(cityNorm) && !cityNorm.includes(destNorm)) {
+          return false;
+        }
+      }
+      if (q) {
+        const hay = normalizeBadgeText(
+          `${r.placeName} ${r.destination} ${r.comment} ${r.authorName} ${r.badgeLabel || ""}`
+        );
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [reviews, reviewQuery, reviewCityFilter, reviewOnlyPhoto]);
   const [badgeFilter, setBadgeFilter] = useState<
     "all" | "unlocked" | "vietnam" | "world"
   >("all");
@@ -709,7 +748,7 @@ export default function CommunityHub({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-display text-lg font-extrabold text-zinc-900">
-                Review thật trên ViVu ({reviews.length})
+                Review thật trên ViVu ({filteredReviews.length}/{reviews.length})
               </h3>
               <p className="text-xs text-zinc-500">
                 Lưu trực tiếp lên Supabase PostgreSQL · Chấm View, Giá, Đồ ăn, Độ sống ảo
@@ -723,6 +762,63 @@ export default function CommunityHub({
               <Plus className="w-3.5 h-3.5" />
               {showReviewForm ? "Đóng form" : "Viết Review"}
             </button>
+          </div>
+
+          {/* Review Search & Filter by Trip Destinations */}
+          <div className="clean-card rounded-2xl p-3 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={reviewQuery}
+                  onChange={(e) => setReviewQuery(e.target.value)}
+                  placeholder="Tìm quán, địa danh, nội dung review..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewOnlyPhoto((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
+                  reviewOnlyPhoto
+                    ? "bg-[#EEF2FF] text-[#5B5CE6] border-indigo-300"
+                    : "bg-white text-zinc-600 border-zinc-200 hover:border-zinc-300"
+                }`}
+              >
+                📷 Chỉ xem có ảnh
+              </button>
+            </div>
+
+            {reviewCityOptions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setReviewCityFilter("all")}
+                  className={`px-2.5 py-1 rounded-full font-bold border transition-colors cursor-pointer ${
+                    reviewCityFilter === "all"
+                      ? "bg-zinc-900 text-white border-zinc-900"
+                      : "bg-white text-zinc-600 border-zinc-200 hover:border-[#5B5CE6]"
+                  }`}
+                >
+                  Tất cả địa danh
+                </button>
+                {reviewCityOptions.map((city) => (
+                  <button
+                    key={city}
+                    type="button"
+                    onClick={() => setReviewCityFilter(city)}
+                    className={`px-2.5 py-1 rounded-full font-bold border transition-colors cursor-pointer ${
+                      reviewCityFilter === city
+                        ? "bg-[#5B5CE6] text-white border-[#5B5CE6]"
+                        : "bg-white text-zinc-600 border-zinc-200 hover:border-[#5B5CE6]"
+                    }`}
+                  >
+                    📍 {city}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {showReviewForm && (
@@ -934,18 +1030,22 @@ export default function CommunityHub({
             </motion.form>
           )}
 
-          {reviews.length === 0 ? (
+          {filteredReviews.length === 0 ? (
             <div className="clean-card rounded-3xl p-8 text-center space-y-2 border-dashed">
               <p className="text-sm font-bold text-zinc-800">
-                Chưa có review nào trên hệ thống
+                {reviews.length === 0
+                  ? "Chưa có review nào trên hệ thống"
+                  : "Không có review nào khớp địa danh / bộ lọc này"}
               </p>
               <p className="text-xs text-zinc-500">
-                Hãy là người đầu tiên chia sẻ review quán ngon hoặc điểm check-in yêu thích của bạn!
+                {reviews.length === 0
+                  ? "Hãy là người đầu tiên chia sẻ review quán ngon hoặc điểm check-in yêu thích của bạn!"
+                  : "Thử chọn 'Tất cả địa danh' hoặc viết ngay 1 review cho địa điểm này!"}
               </p>
             </div>
           ) : (
             <div className="space-y-3.5">
-              {reviews.map((rev) => {
+              {filteredReviews.map((rev) => {
                 const avgWandr = (
                   (rev.scores.view +
                     rev.scores.price +
