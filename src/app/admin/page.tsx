@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import ViVuLogo from "@/components/ViVuLogo";
 import CitySearchSelect from "@/components/CitySearchSelect";
+import BadgeIcon, { isImageBadgeIcon } from "@/components/BadgeIcon";
 import AdminAnalyticsPanel from "@/components/admin/AdminAnalyticsPanel";
 import AdminSettingsPanel from "@/components/admin/AdminSettingsPanel";
 import AdminUsersPanel from "@/components/admin/AdminUsersPanel";
@@ -108,6 +109,15 @@ const AD_BG_PRESETS = [
   { label: "Vàng bơ", hex: "#FEFCE8" },
 ];
 
+const BADGE_ICON_PRESETS = [
+  "🏅", "🏆", "🥇", "🎖️", "👑", "💎", "⭐", "✨",
+  "🏔️", "⛰️", "🌋", "🏕️", "🌲", "🌴", "🌸", "🌻",
+  "🏖️", "🏝️", "🌊", "⛵", "🛶", "🌅", "🌄", "🌉",
+  "🏯", "🗼", "🗽", "🛕", "⛩️", "🕌", "🏛️", "🏮",
+  "🍜", "☕", "🧋", "🍲", "🍣", "🥐", "🥥", "🍻",
+  "✈️", "🚗", "🛵", "🚂", "📸", "🧭", "🎒", "🔥",
+];
+
 export default function ViVuAdminPage() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authorizedEmail, setAuthorizedEmail] = useState<string | null>(null);
@@ -132,6 +142,8 @@ export default function ViVuAdminPage() {
   // Badge Creator Form
   const [bTitle, setBTitle] = useState("");
   const [bEmoji, setBEmoji] = useState("🏅");
+  const [bIconMode, setBIconMode] = useState<"preset" | "upload">("preset");
+  const [bUploadError, setBUploadError] = useState<string | null>(null);
   const [bLocation, setBLocation] = useState("");
   const [bKeywords, setBKeywords] = useState("");
   const [bGroup, setBGroup] = useState<"vietnam" | "world">("vietnam");
@@ -606,6 +618,47 @@ export default function ViVuAdminPage() {
         prev.map((c) => (c.id === row.id ? { ...c, is_active: next } : c))
       );
     }
+  };
+
+  const handleBadgeImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBUploadError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setBUploadError("Vui lòng chọn file ảnh định dạng PNG, WebP hoặc JPG.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setBUploadError("Ảnh quá lớn (>2MB). Vui lòng chọn ảnh nhẹ hơn 2MB nhé.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const SIZE = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = SIZE;
+        canvas.height = SIZE;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        // Fit image centered inside 128x128 preserving aspect ratio & transparency
+        const scale = Math.min(SIZE / img.width, SIZE / img.height);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const x = Math.round((SIZE - w) / 2);
+        const y = Math.round((SIZE - h) / 2);
+        ctx.clearRect(0, 0, SIZE, SIZE);
+        ctx.drawImage(img, x, y, w, h);
+
+        const dataUrl = canvas.toDataURL("image/png");
+        setBEmoji(dataUrl);
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleDeleteCurated = async (id: string) => {
@@ -1472,22 +1525,119 @@ export default function ViVuAdminPage() {
                 Người dùng đăng <strong>1 bài review</strong> có địa danh khớp từ khoá sẽ tự động mở khoá huy hiệu này!
               </p>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] border border-indigo-200 flex items-center justify-center shrink-0">
+                  <BadgeIcon
+                    icon={bEmoji}
+                    alt={bTitle || "Badge preview"}
+                    imgClassName="w-9 h-9 rounded-xl object-contain"
+                    emojiClassName="text-2xl"
+                  />
+                </div>
                 <input
                   type="text"
                   required
                   value={bTitle}
                   onChange={(e) => setBTitle(e.target.value)}
                   placeholder="Tên huy hiệu (vd: Chinh Phục Cà Mau)"
-                  className="col-span-3 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
                 />
-                <input
-                  type="text"
-                  value={bEmoji}
-                  onChange={(e) => setBEmoji(e.target.value)}
-                  placeholder="🏅"
-                  className="px-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-center"
-                />
+              </div>
+
+              {/* Icon Picker: 48+ Preset Icons OR Upload Custom Badge Image */}
+              <div className="p-3 rounded-2xl bg-zinc-50/90 border border-zinc-200/80 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-zinc-700">
+                    Biểu tượng Huy hiệu
+                  </span>
+                  <div className="inline-flex p-0.5 rounded-xl bg-white border border-zinc-200 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setBIconMode("preset")}
+                      className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                        bIconMode === "preset"
+                          ? "bg-zinc-900 text-white"
+                          : "text-zinc-600 hover:text-zinc-900"
+                      }`}
+                    >
+                      ✨ Chọn Icon ({BADGE_ICON_PRESETS.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBIconMode("upload")}
+                      className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                        bIconMode === "upload"
+                          ? "bg-[#5B5CE6] text-white"
+                          : "text-zinc-600 hover:text-zinc-900"
+                      }`}
+                    >
+                      🖼️ Úp ảnh riêng
+                    </button>
+                  </div>
+                </div>
+
+                {bIconMode === "preset" ? (
+                  <div className="grid grid-cols-8 gap-1 max-h-36 overflow-y-auto pr-0.5">
+                    {BADGE_ICON_PRESETS.map((ic) => (
+                      <button
+                        key={ic}
+                        type="button"
+                        onClick={() => {
+                          setBEmoji(ic);
+                          setBUploadError(null);
+                        }}
+                        className={`h-8 rounded-lg text-lg flex items-center justify-center cursor-pointer transition-all ${
+                          bEmoji === ic
+                            ? "bg-[#5B5CE6] ring-2 ring-indigo-300 scale-105"
+                            : "bg-white hover:bg-[#EEF2FF] border border-zinc-200/60"
+                        }`}
+                      >
+                        {ic}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-[#EEF2FF] border border-dashed border-indigo-300 text-[#5B5CE6] text-xs font-bold text-center cursor-pointer transition-colors">
+                        {isImageBadgeIcon(bEmoji)
+                          ? "Đổi ảnh huy hiệu khác..."
+                          : "📤 Chọn ảnh huy hiệu từ máy..."}
+                        <input
+                          type="file"
+                          accept="image/png,image/webp,image/jpeg"
+                          onChange={handleBadgeImageUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {isImageBadgeIcon(bEmoji) && (
+                        <button
+                          type="button"
+                          onClick={() => setBEmoji("🏅")}
+                          className="px-2.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-bold cursor-pointer shrink-0"
+                        >
+                          Xoá ảnh
+                        </button>
+                      )}
+                    </div>
+                    {bUploadError && (
+                      <p className="text-[11px] font-semibold text-red-600">
+                        ⚠️ {bUploadError}
+                      </p>
+                    )}
+                    <div className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100 text-[11px] text-indigo-900 space-y-0.5">
+                      <div className="font-bold">📐 Yêu cầu kích thước ảnh huy hiệu:</div>
+                      <div>
+                        • Tỷ lệ chuẩn: <strong>Vuông 1:1</strong> (khuyến nghị{" "}
+                        <strong>256×256px</strong> hoặc <strong>512×512px</strong>)
+                      </div>
+                      <div>
+                        • Định dạng: <strong>PNG nền trong suốt</strong>, WebP hoặc JPG · Tối đa{" "}
+                        <strong>2MB</strong> (tự nén nét về 128×128px)
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <CitySearchSelect
@@ -1578,7 +1728,12 @@ export default function ViVuAdminPage() {
                       className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${b.bg}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-2xl">{b.emoji}</span>
+                        <BadgeIcon
+                          icon={b.emoji}
+                          alt={b.title}
+                          imgClassName="w-9 h-9 rounded-xl object-contain shrink-0"
+                          emojiClassName="text-2xl shrink-0"
+                        />
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-zinc-900 truncate">
                             {b.title}{" "}

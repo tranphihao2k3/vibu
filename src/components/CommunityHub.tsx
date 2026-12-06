@@ -21,6 +21,7 @@ import {
 import TiltCard3D from "@/components/TiltCard3D";
 import ConfettiBurst from "@/components/ConfettiBurst";
 import CitySearchSelect from "@/components/CitySearchSelect";
+import BadgeIcon, { isImageBadgeIcon } from "@/components/BadgeIcon";
 import { COMMUNITY_TEMPLATES } from "@/data/communityData";
 import {
   evaluateUnlockedBadges,
@@ -455,7 +456,11 @@ export default function CommunityHub({
       comment: comment.trim(),
       photoUrl: photoDataUrl || undefined,
       badgeId: chosenBadge?.id,
-      badgeLabel: chosenBadge ? `${chosenBadge.emoji} ${chosenBadge.title}` : undefined,
+      badgeLabel: chosenBadge
+        ? isImageBadgeIcon(chosenBadge.emoji)
+          ? `🏅 ${chosenBadge.title}`
+          : `${chosenBadge.emoji} ${chosenBadge.title}`
+        : undefined,
       tags: [scoreVibe >= 4.5 ? "Sống ảo đỉnh" : "Đáng thử"],
       ratingGoogle: 4.5,
       scores: {
@@ -994,7 +999,7 @@ export default function CommunityHub({
                         : selectableLocationBadges.length === 0
                         ? `Chưa có huy hiệu riêng cho ${destination}`
                         : selectedBadgeObj
-                        ? `${selectedBadgeObj.emoji} Mở khoá: ${selectedBadgeObj.title} (${selectedBadgeObj.location})`
+                        ? `${isImageBadgeIcon(selectedBadgeObj.emoji) ? "🏅" : selectedBadgeObj.emoji} Mở khoá: ${selectedBadgeObj.title} (${selectedBadgeObj.location})`
                         : `Chọn Huy hiệu tại ${destination} (${selectableLocationBadges.length} huy hiệu)`}
                     </span>
                   </span>
@@ -1052,7 +1057,12 @@ export default function CommunityHub({
                             }`}
                           >
                             <span className="flex items-center gap-2 min-w-0">
-                              <span className="text-base">{b.emoji}</span>
+                              <BadgeIcon
+                                icon={b.emoji}
+                                alt={b.title}
+                                imgClassName="w-5 h-5 rounded-md object-contain shrink-0"
+                                emojiClassName="text-base"
+                              />
                               <span className="truncate">
                                 <strong>{b.title}</strong>{" "}
                                 <span className="text-zinc-400 font-normal">
@@ -1385,7 +1395,12 @@ export default function CommunityHub({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-1">
-                      <span className="text-xl">{b.emoji}</span>
+                      <BadgeIcon
+                        icon={b.emoji}
+                        alt={b.title}
+                        imgClassName="w-8 h-8 rounded-xl object-contain"
+                        emojiClassName="text-xl"
+                      />
                       {isUnlocked ? (
                         <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-[9px] font-extrabold text-zinc-700">
                           {b.rarity}
