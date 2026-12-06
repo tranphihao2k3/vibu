@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { motion, AnimatePresence } from "framer-motion";
 import { DestinationPin } from "@/types/wandr";
 import { ArrowUpRight, MapPin, Sparkles, Compass } from "lucide-react";
@@ -20,7 +21,52 @@ interface ProjectedPin {
   visible: boolean;
 }
 
-type VehicleMode = "car" | "moto";
+type VehicleMode = "car" | "scooter" | "moto";
+
+const VEHICLE_CONFIG: Record<
+  VehicleMode,
+  {
+    url: string;
+    targetSize: number;
+    speed: number;
+    label: string;
+    shortLabel: string;
+    emoji: string;
+    tagline: string;
+    activeClass: string;
+  }
+> = {
+  car: {
+    url: "/models/camper-car.glb",
+    targetSize: 0.66,
+    speed: 0.5,
+    label: "Xe Camper",
+    shortLabel: "Xe hơi",
+    emoji: "🚐",
+    tagline: "🚐 Road trip nhóm bạn cực chill!",
+    activeClass: "bg-[#FF6B4A] text-white shadow-xs",
+  },
+  scooter: {
+    url: "/models/rental-scooter.glb",
+    targetSize: 0.52,
+    speed: 0.62,
+    label: "Xe tay ga",
+    shortLabel: "Xe ga",
+    emoji: "🛵",
+    tagline: "🛵 Vi vu phố biển 2 người cực tình!",
+    activeClass: "bg-[#10B981] text-white shadow-xs",
+  },
+  moto: {
+    url: "/models/touring-moto.glb",
+    targetSize: 0.56,
+    speed: 0.72,
+    label: "Mô tô phượt",
+    shortLabel: "Phượt",
+    emoji: "🏍️",
+    tagline: "🏍️ Phượt đèo săn mây hết nấc!",
+    activeClass: "bg-[#5B5CE6] text-white shadow-xs",
+  },
+};
 
 function latLngToVector3(lat: number, lng: number, radius: number): THREE.Vector3 {
   const phi = (90 - lat) * (Math.PI / 180);
@@ -32,249 +78,49 @@ function latLngToVector3(lat: number, lng: number, radius: number): THREE.Vector
 }
 
 /**
- * Helper to create a cute low-poly GenZ traveler figure
+ * Normalize any loaded GLB vehicle so:
+ * - Longest dimension matches targetSize
+ * - Tires rest flush on y = 0
+ * - Long axis aligns along +Z (forward driving direction)
  */
-function createTraveler(shirtColor: number, hatColor?: number): THREE.Group {
-  const person = new THREE.Group();
+function normalizeVehicleModel(scene: THREE.Group, targetSize: number): THREE.Group {
+  const wrapper = new THREE.Group();
+  const box = new THREE.Box3().setFromObject(scene);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
 
-  // Torso / hoodie
-  const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.036, 0.044, 0.085, 10),
-    new THREE.MeshPhongMaterial({ color: shirtColor, shininess: 20 })
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  const scale = targetSize / maxDim;
+
+  scene.scale.setScalar(scale);
+  scene.position.set(
+    -center.x * scale,
+    -box.min.y * scale,
+    -center.z * scale
   );
-  torso.position.y = 0.042;
-  person.add(torso);
 
-  // Cute round head
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.038, 12, 12),
-    new THREE.MeshPhongMaterial({ color: 0xffdbb5, shininess: 15 })
-  );
-  head.position.y = 0.11;
-  person.add(head);
-
-  // Optional helmet / cap
-  if (hatColor !== undefined) {
-    const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.042, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
-      new THREE.MeshPhongMaterial({ color: hatColor, shininess: 60 })
-    );
-    helmet.position.y = 0.116;
-    person.add(helmet);
+  // If the model's length is along X instead of Z, rotate 90 deg so it drives nose-first along +Z
+  if (size.x > size.z * 1.15) {
+    wrapper.rotation.y = Math.PI / 2;
   }
 
-  return person;
-}
-
-/**
- * Cute 3D Road-Trip Convertible Car carrying 3 friends + luggage
- * Oriented with +Z forward, +Y up
- */
-function buildCar3D(): {
-  group: THREE.Group;
-  wheels: THREE.Mesh[];
-  passengers: THREE.Group[];
-} {
-  const car = new THREE.Group();
-  const wheels: THREE.Mesh[] = [];
-  const passengers: THREE.Group[] = [];
-
-  // Main coral-orange chassis
-  const bodyMat = new THREE.MeshPhongMaterial({
-    color: 0xff6b4a,
-    shininess: 70,
-    specular: 0xffd1c4,
-  });
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.095, 0.44), bodyMat);
-  chassis.position.y = 0.09;
-  car.add(chassis);
-
-  // Front hood slope
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.14), bodyMat);
-  hood.position.set(0, 0.135, 0.14);
-  car.add(hood);
-
-  // Cabin interior cutout illusion (dark cozy seats area)
-  const cabinFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.02, 0.24),
-    new THREE.MeshPhongMaterial({ color: 0x27272a })
-  );
-  cabinFloor.position.set(0, 0.135, -0.04);
-  car.add(cabinFloor);
-
-  // Translucent sky-blue windshield
-  const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(0.21, 0.085, 0.016),
-    new THREE.MeshPhongMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.72,
-      shininess: 90,
-    })
-  );
-  windshield.position.set(0, 0.175, 0.085);
-  windshield.rotation.x = -0.35;
-  car.add(windshield);
-
-  // Cute yellow luggage box strapped on the rear trunk
-  const luggage = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.07, 0.09),
-    new THREE.MeshPhongMaterial({ color: 0xfbbf24, shininess: 35 })
-  );
-  luggage.position.set(0, 0.165, -0.185);
-  car.add(luggage);
-
-  // Glowing headlights (+Z front)
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  [-0.075, 0.075].forEach((x) => {
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), headMat);
-    light.position.set(x, 0.095, 0.222);
-    car.add(light);
+  // Slightly boost PBR material brightness so models pop vibrantly against the indigo globe
+  scene.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        if (m && "envMapIntensity" in m) {
+          (m as THREE.MeshStandardMaterial).envMapIntensity = 1.25;
+        }
+      });
+    }
   });
 
-  // Red taillights (-Z rear)
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  [-0.08, 0.08].forEach((x) => {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.022, 0.015), tailMat);
-    tail.position.set(x, 0.1, -0.222);
-    car.add(tail);
-  });
-
-  // 4 spinning wheels with silver rims
-  const tireGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.036, 14);
-  tireGeo.rotateZ(Math.PI / 2);
-  const tireMat = new THREE.MeshPhongMaterial({ color: 0x18181b, shininess: 15 });
-  const rimGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.04, 10);
-  rimGeo.rotateZ(Math.PI / 2);
-  const rimMat = new THREE.MeshPhongMaterial({ color: 0xe4e4e7, shininess: 60 });
-
-  const wheelPositions: [number, number, number][] = [
-    [-0.125, 0.056, 0.13],
-    [0.125, 0.056, 0.13],
-    [-0.125, 0.056, -0.13],
-    [0.125, 0.056, -0.13],
-  ];
-  wheelPositions.forEach(([x, y, z]) => {
-    const w = new THREE.Mesh(tireGeo, tireMat);
-    w.position.set(x, y, z);
-    w.add(new THREE.Mesh(rimGeo, rimMat));
-    car.add(w);
-    wheels.push(w);
-  });
-
-  // 3 happy GenZ friends inside the convertible!
-  const p1 = createTraveler(0x5b5ce6, 0x312e81); // Driver
-  p1.position.set(-0.052, 0.12, 0.02);
-  car.add(p1);
-  passengers.push(p1);
-
-  const p2 = createTraveler(0x10b981, 0xfef08a); // Front passenger
-  p2.position.set(0.052, 0.12, 0.02);
-  car.add(p2);
-  passengers.push(p2);
-
-  const p3 = createTraveler(0xf43f5e, 0xffffff); // Backseat bestie
-  p3.position.set(0, 0.125, -0.085);
-  car.add(p3);
-  passengers.push(p3);
-
-  car.scale.setScalar(1.18);
-  return { group: car, wheels, passengers };
-}
-
-/**
- * Cute 3D Retro Vespa / Road-Trip Motorbike carrying 2 friends with helmets
- * Oriented with +Z forward, +Y up
- */
-function buildMoto3D(): {
-  group: THREE.Group;
-  wheels: THREE.Mesh[];
-  passengers: THREE.Group[];
-} {
-  const moto = new THREE.Group();
-  const wheels: THREE.Mesh[] = [];
-  const passengers: THREE.Group[] = [];
-
-  const scooterMat = new THREE.MeshPhongMaterial({
-    color: 0x10b981, // Vibrant mint-emerald Vespa
-    shininess: 75,
-    specular: 0xd1fae5,
-  });
-
-  // Main scooter body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, 0.3), scooterMat);
-  body.position.set(0, 0.095, -0.02);
-  moto.add(body);
-
-  // Front leg shield
-  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.045), scooterMat);
-  shield.position.set(0, 0.15, 0.13);
-  shield.rotation.x = -0.22;
-  moto.add(shield);
-
-  // Handlebar
-  const handlebar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8),
-    new THREE.MeshPhongMaterial({ color: 0xe4e4e7, shininess: 80 })
-  );
-  handlebar.rotation.z = Math.PI / 2;
-  handlebar.position.set(0, 0.23, 0.115);
-  moto.add(handlebar);
-
-  // Glowing round retro headlight
-  const headlight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.028, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a })
-  );
-  headlight.position.set(0, 0.215, 0.155);
-  moto.add(headlight);
-
-  // Brown leather seat
-  const seat = new THREE.Mesh(
-    new THREE.BoxGeometry(0.1, 0.032, 0.22),
-    new THREE.MeshPhongMaterial({ color: 0x78350f, shininess: 20 })
-  );
-  seat.position.set(0, 0.145, -0.04);
-  moto.add(seat);
-
-  // Cute coral travel backpack on rear rack
-  const backpack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.095, 0.085, 0.07),
-    new THREE.MeshPhongMaterial({ color: 0xff6b4a, shininess: 30 })
-  );
-  backpack.position.set(0, 0.165, -0.195);
-  moto.add(backpack);
-
-  // 2 spinning wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.034, 14);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const wheelMat = new THREE.MeshPhongMaterial({ color: 0x18181b, shininess: 15 });
-  const rimGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.038, 10);
-  rimGeo.rotateZ(Math.PI / 2);
-  const rimMat = new THREE.MeshPhongMaterial({ color: 0xf4f4f5, shininess: 60 });
-
-  [0.14, -0.13].forEach((z) => {
-    const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.position.set(0, 0.062, z);
-    w.add(new THREE.Mesh(rimGeo, rimMat));
-    moto.add(w);
-    wheels.push(w);
-  });
-
-  // 2 cute friends riding together with helmets!
-  const driver = createTraveler(0x5b5ce6, 0xff6b4a); // Driver in coral helmet
-  driver.position.set(0, 0.145, 0.02);
-  driver.rotation.x = 0.12;
-  moto.add(driver);
-  passengers.push(driver);
-
-  const buddy = createTraveler(0xf59e0b, 0xfef08a); // Backseat friend in sunny yellow helmet
-  buddy.position.set(0, 0.15, -0.085);
-  moto.add(buddy);
-  passengers.push(buddy);
-
-  moto.scale.setScalar(1.28);
-  return { group: moto, wheels, passengers };
+  wrapper.add(scene);
+  return wrapper;
 }
 
 export default function Globe3D({
@@ -310,6 +156,8 @@ export default function Globe3D({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.22;
     container.appendChild(renderer.domElement);
 
     const globeGroup = new THREE.Group();
@@ -372,24 +220,23 @@ export default function Globe3D({
     });
     globeGroup.add(new THREE.Points(dotGeo, dotMat));
 
-    // 4. Scenic Road Track wrapped directly around the 3D Globe + 3D Vehicles driving on it!
+    // 4. Scenic Road Track wrapped directly around the 3D Globe
     const roadGroup = new THREE.Group();
     roadGroup.rotation.x = 0.28;
     roadGroup.rotation.z = -0.18;
     globeGroup.add(roadGroup);
 
-    // Asphalt highway band hugging the globe surface
     const roadBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(RADIUS + 0.026, RADIUS + 0.026, 0.26, 72, 1, true),
+      new THREE.CylinderGeometry(RADIUS + 0.026, RADIUS + 0.026, 0.28, 72, 1, true),
       new THREE.MeshPhongMaterial({
         color: 0x334155,
         side: THREE.DoubleSide,
-        shininess: 12,
+        shininess: 14,
       })
     );
     roadGroup.add(roadBand);
 
-    // Cute dashed yellow road centerlines around the globe
+    // Dashed yellow centerlines
     const dashCount = 36;
     const dashGeo = new THREE.BoxGeometry(0.014, 0.02, 0.12);
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
@@ -409,29 +256,46 @@ export default function Globe3D({
     const vehiclePivot = new THREE.Group();
     roadGroup.add(vehiclePivot);
 
-    const carObj = buildCar3D();
-    const motoObj = buildMoto3D();
-    motoObj.group.visible = false;
-    vehiclePivot.add(carObj.group);
-    vehiclePivot.add(motoObj.group);
+    // Load real high-detail 3D GLB models via GLTFLoader
+    const loadedVehicles: Partial<Record<VehicleMode, THREE.Group>> = {};
+    const loader = new GLTFLoader();
+    let isDisposed = false;
+
+    (Object.keys(VEHICLE_CONFIG) as VehicleMode[]).forEach((mode) => {
+      const cfg = VEHICLE_CONFIG[mode];
+      loader.load(
+        cfg.url,
+        (gltf) => {
+          if (isDisposed) return;
+          const normalized = normalizeVehicleModel(gltf.scene, cfg.targetSize);
+          normalized.visible = vehicleModeRef.current === mode;
+          vehiclePivot.add(normalized);
+          loadedVehicles[mode] = normalized;
+        },
+        undefined,
+        () => {
+          // Silently ignore if model fails to load
+        }
+      );
+    });
 
     // Cute pastel exhaust puffs trailing behind the vehicle
     const puffs: { mesh: THREE.Mesh; lag: number }[] = [];
-    const puffGeo = new THREE.SphereGeometry(0.038, 10, 10);
+    const puffGeo = new THREE.SphereGeometry(0.04, 10, 10);
     const puffMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.6,
     });
     for (let i = 0; i < 4; i++) {
       const puff = new THREE.Mesh(puffGeo, puffMat.clone());
       roadGroup.add(puff);
-      puffs.push({ mesh: puff, lag: 0.14 + i * 0.085 });
+      puffs.push({ mesh: puff, lag: 0.17 + i * 0.085 });
     }
 
     // 5. Outer decorative orbital ring
     const orbitRing = new THREE.Mesh(
-      new THREE.TorusGeometry(RADIUS + 0.56, 0.007, 12, 80),
+      new THREE.TorusGeometry(RADIUS + 0.58, 0.007, 12, 80),
       new THREE.MeshBasicMaterial({
         color: 0x5b5ce6,
         transparent: true,
@@ -468,7 +332,7 @@ export default function Globe3D({
       const end = pinVectors[i];
       const mid = start.clone().add(end).multiplyScalar(0.5);
       const dist = start.distanceTo(end);
-      mid.normalize().multiplyScalar(RADIUS + 0.26 + dist * 0.22);
+      mid.normalize().multiplyScalar(RADIUS + 0.28 + dist * 0.22);
 
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
       const points = curve.getPoints(36);
@@ -493,14 +357,16 @@ export default function Globe3D({
       });
     }
 
-    // 7. Bright, warm GenZ lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 1.25));
-    const dirLight = new THREE.DirectionalLight(0xfff5eb, 1.45);
-    dirLight.position.set(5, 5, 6);
-    scene.add(dirLight);
-    const rimLight = new THREE.PointLight(0xa5b4fc, 1.2, 20);
-    rimLight.position.set(-4, -3, 3);
-    scene.add(rimLight);
+    // 7. Rich PBR-friendly studio lighting (makes GLB models look crisp & vibrant)
+    scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+    const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x6366f1, 1.15);
+    scene.add(hemiLight);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.0);
+    keyLight.position.set(5, 6, 6);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xe0e7ff, 1.1);
+    fillLight.position.set(-5, -2, 4);
+    scene.add(fillLight);
 
     const onPointerDown = (e: PointerEvent) => {
       isDraggingRef.current = true;
@@ -560,16 +426,18 @@ export default function Globe3D({
 
       orbitRing.rotation.z = -elapsed * 0.14;
 
-      // Toggle visible 3D vehicle instantly
-      const isCar = vehicleModeRef.current === "car";
-      carObj.group.visible = isCar;
-      motoObj.group.visible = !isCar;
+      // Toggle visible GLB model immediately
+      const activeMode = vehicleModeRef.current;
+      (Object.keys(loadedVehicles) as VehicleMode[]).forEach((m) => {
+        const obj = loadedVehicles[m];
+        if (obj) obj.visible = m === activeMode;
+      });
 
-      // Drive the chosen 3D vehicle smoothly around the globe road!
-      const driveSpeed = isCar ? 0.52 : 0.66;
+      // Drive the chosen 3D vehicle smoothly around the globe road
+      const driveSpeed = VEHICLE_CONFIG[activeMode].speed;
       const theta = elapsed * driveSpeed;
-      const bounce = Math.sin(elapsed * 14) * 0.009;
-      const driveR = RADIUS + 0.03 + bounce;
+      const bounce = Math.sin(elapsed * 13) * 0.008;
+      const driveR = RADIUS + 0.026 + bounce;
 
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
@@ -580,24 +448,15 @@ export default function Globe3D({
       basisMat.makeBasis(rightVec, upVec, forwardVec);
       vehiclePivot.quaternion.setFromRotationMatrix(basisMat);
 
-      // Spin wheels & happily bob passengers
-      const activeObj = isCar ? carObj : motoObj;
-      for (const w of activeObj.wheels) {
-        w.rotation.x += isCar ? 0.24 : 0.3;
-      }
-      activeObj.passengers.forEach((p, idx) => {
-        p.rotation.z = Math.sin(elapsed * 8 + idx * 1.4) * 0.09;
-      });
-
-      // Animate cute trailing exhaust puffs
+      // Animate trailing exhaust puffs
       puffs.forEach((pf, idx) => {
         const pt = theta - pf.lag;
-        const pulse = (elapsed * 3.2 + idx * 0.4) % 1;
+        const pulse = (elapsed * 3.0 + idx * 0.38) % 1;
         const puffR = RADIUS + 0.1 + pulse * 0.09;
         pf.mesh.position.set(Math.cos(pt) * puffR, 0, Math.sin(pt) * puffR);
-        const s = 0.5 + pulse * 0.9;
+        const s = 0.5 + pulse * 0.85;
         pf.mesh.scale.setScalar(s);
-        (pf.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - pulse) * 0.55;
+        (pf.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - pulse) * 0.5;
       });
 
       // Move particles along flight arcs
@@ -629,6 +488,7 @@ export default function Globe3D({
     animate();
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animId);
       ro.disconnect();
       dom.removeEventListener("pointerdown", onPointerDown);
@@ -651,34 +511,26 @@ export default function Globe3D({
           <span className="hidden sm:inline">Kéo xoay địa cầu 3D · Chọn pin để lên kèo</span>
         </div>
 
-        {/* 3D Vehicle Mode Switcher: Car (3 friends) vs Motorbike (2 friends) */}
+        {/* 3D Vehicle Mode Switcher (Real GLB Models) */}
         <div className="pointer-events-auto inline-flex items-center p-1 rounded-full bg-white/92 backdrop-blur-md border border-zinc-200/80 shadow-xs text-[11px] font-bold">
-          <button
-            type="button"
-            onClick={() => setVehicleMode("car")}
-            className={`px-2.5 sm:px-3 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1 ${
-              vehicleMode === "car"
-                ? "bg-[#FF6B4A] text-white shadow-xs"
-                : "text-zinc-600 hover:text-zinc-900"
-            }`}
-          >
-            <span>🚗</span>
-            <span>Xe hơi</span>
-            <span className="hidden sm:inline opacity-85">(3 bạn)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setVehicleMode("moto")}
-            className={`px-2.5 sm:px-3 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1 ${
-              vehicleMode === "moto"
-                ? "bg-[#10B981] text-white shadow-xs"
-                : "text-zinc-600 hover:text-zinc-900"
-            }`}
-          >
-            <span>🛵</span>
-            <span>Xe máy</span>
-            <span className="hidden sm:inline opacity-85">(2 bạn)</span>
-          </button>
+          {(Object.keys(VEHICLE_CONFIG) as VehicleMode[]).map((mode) => {
+            const cfg = VEHICLE_CONFIG[mode];
+            const active = vehicleMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setVehicleMode(mode)}
+                className={`px-2.5 sm:px-3 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1 ${
+                  active ? cfg.activeClass : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                <span>{cfg.emoji}</span>
+                <span className="sm:hidden">{cfg.shortLabel}</span>
+                <span className="hidden sm:inline">{cfg.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -761,9 +613,7 @@ export default function Globe3D({
             <div className="mt-2.5 sm:mt-3.5 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 font-medium truncate">
                 <Sparkles className="w-3 h-3 text-[#FF6B4A] shrink-0" />
-                {vehicleMode === "car"
-                  ? "🚗 Road trip 3 bạn vi vu!"
-                  : "🛵 Phượt 2 bạn chill hết nấc!"}
+                {VEHICLE_CONFIG[vehicleMode].tagline}
               </span>
               <button
                 type="button"
