@@ -1,0 +1,552 @@
+"use client";
+
+import React, { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  Award,
+  Copy,
+  Flame,
+  Heart,
+  Plus,
+  Sparkles,
+  Star,
+} from "lucide-react";
+import TiltCard3D from "@/components/TiltCard3D";
+import ConfettiBurst from "@/components/ConfettiBurst";
+import { COMMUNITY_TEMPLATES } from "@/data/communityData";
+import {
+  CuratedTripRow,
+  incrementCuratedTripClones,
+} from "@/lib/adminServices";
+import { CommunityTripTemplate, Trip, WandrReview } from "@/types/wandr";
+import { formatCompactVND } from "@/lib/routeUtils";
+
+interface CommunityHubProps {
+  reviews: WandrReview[];
+  curatedTrips?: CuratedTripRow[];
+  currentUserName: string;
+  currentUserHandle: string;
+  tripsCount: number;
+  completedStopsCount: number;
+  expensesCount: number;
+  onAddReview: (rev: WandrReview) => void;
+  onToggleLikeReview: (id: string) => void;
+  onCloneTrip: (trip: Trip) => void;
+}
+
+export default function CommunityHub({
+  reviews,
+  curatedTrips = [],
+  currentUserName,
+  currentUserHandle,
+  tripsCount,
+  completedStopsCount,
+  expensesCount,
+  onAddReview,
+  onToggleLikeReview,
+  onCloneTrip,
+}: CommunityHubProps) {
+  const [confettiKey, setConfettiKey] = useState(0);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+
+  // New Review Form State
+  const [placeName, setPlaceName] = useState("");
+  const [destination, setDestination] = useState("");
+  const [comment, setComment] = useState("");
+  const [scoreView, setScoreView] = useState(5);
+  const [scoreFood, setScoreFood] = useState(4.5);
+  const [scorePrice, setScorePrice] = useState(4.5);
+  const [scoreVibe, setScoreVibe] = useState(5);
+
+  const handleCloneCurated = (row: CuratedTripRow) => {
+    const base = row.trip_data;
+    const cloned: Trip = {
+      ...base,
+      id: `trip-clone-${Date.now()}`,
+      title: `${base.title} (Bản Clone)`,
+      members: [
+        {
+          id: `owner-${Date.now()}`,
+          name: currentUserName,
+          avatar: "😎",
+          role: "owner",
+          color: "#5B5CE6",
+        },
+      ],
+      polls: [],
+      messages: [],
+      checklist: [],
+      expenses: [],
+      days: (base.days || []).map((d, dIdx) => ({
+        ...d,
+        id: `day-${Date.now()}-${dIdx}`,
+        stops: (d.stops || []).map((s, sIdx) => ({
+          ...s,
+          stopId: `stop-${Date.now()}-${dIdx}-${sIdx}`,
+          done: false,
+        })),
+      })),
+    };
+    incrementCuratedTripClones(row);
+    setConfettiKey((k) => k + 1);
+    onCloneTrip(cloned);
+  };
+
+  const handleClone = (tpl: CommunityTripTemplate) => {
+    const cloned: Trip = {
+      ...tpl.trip,
+      id: `trip-clone-${Date.now()}`,
+      title: `${tpl.trip.title} (Bản Clone)`,
+      members: [
+        {
+          id: `owner-${Date.now()}`,
+          name: currentUserName,
+          avatar: "😎",
+          role: "owner",
+          color: "#5B5CE6",
+        },
+      ],
+      polls: [],
+      messages: [],
+      checklist: [],
+      expenses: [],
+      days: tpl.trip.days.map((d, dIdx) => ({
+        ...d,
+        id: `day-${Date.now()}-${dIdx}`,
+        stops: d.stops.map((s, sIdx) => ({
+          ...s,
+          stopId: `stop-${Date.now()}-${dIdx}-${sIdx}`,
+          done: false,
+        })),
+      })),
+    };
+    setConfettiKey((k) => k + 1);
+    onCloneTrip(cloned);
+  };
+
+  const handleCreateReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!placeName.trim() || !comment.trim()) return;
+
+    const newRev: WandrReview = {
+      id: `rev-${Date.now()}`,
+      placeId: `wandr_${Date.now()}`,
+      placeName: placeName.trim(),
+      destination: destination.trim() || "Việt Nam",
+      authorName: currentUserName,
+      authorHandle: currentUserHandle,
+      authorAvatar: "😎",
+      createdAt: new Date().toLocaleDateString("vi-VN"),
+      comment: comment.trim(),
+      tags: [scoreVibe >= 4.5 ? "Sống ảo đỉnh" : "Đáng thử"],
+      ratingGoogle: 4.5,
+      scores: {
+        view: scoreView,
+        price: scorePrice,
+        food: scoreFood,
+        service: 4.5,
+        vibe: scoreVibe,
+      },
+      likes: 1,
+      likedByMe: true,
+    };
+
+    onAddReview(newRev);
+    setConfettiKey((k) => k + 1);
+    setPlaceName("");
+    setDestination("");
+    setComment("");
+    setShowReviewForm(false);
+  };
+
+  const realBadges = [
+    {
+      emoji: "🗺️",
+      title: "Chủ kèo thực thụ",
+      desc: `${tripsCount} chuyến đi đã tạo`,
+      unlocked: tripsCount >= 1,
+      bg: "bg-[#EEF2FF] border-indigo-200/70",
+    },
+    {
+      emoji: "✅",
+      title: "Check-in chăm chỉ",
+      desc: `${completedStopsCount} điểm đã ghé`,
+      unlocked: completedStopsCount >= 1,
+      bg: "bg-[#ECFDF5] border-emerald-200/70",
+    },
+    {
+      emoji: "💸",
+      title: "Sòng phẳng",
+      desc: `${expensesCount} khoản chi đã ghi`,
+      unlocked: expensesCount >= 1,
+      bg: "bg-[#FFF4EE] border-orange-200/70",
+    },
+    {
+      emoji: "✍️",
+      title: "Reviewer có tâm",
+      desc: `${reviews.length} review cộng đồng`,
+      unlocked: reviews.length >= 1,
+      bg: "bg-[#FEFCE8] border-amber-200/70",
+    },
+  ];
+
+  return (
+    <div className="space-y-7">
+      <ConfettiBurst triggerKey={confettiKey} />
+
+      {/* Section 1: Starter Cloneable Templates */}
+      <div className="space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B5CE6]">
+              <Sparkles className="w-3.5 h-3.5" /> Lịch trình gợi ý để Clone nhanh
+            </div>
+            <h2 className="font-display text-2xl font-extrabold text-zinc-900">
+              Clone khung lịch trình và tự chỉnh theo ý bạn
+            </h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Official Trips Curated by Admin */}
+          {curatedTrips.map((row) => (
+            <TiltCard3D
+              key={row.id}
+              maxTilt={5}
+              className="rounded-3xl p-5 border-[1.5px] border-indigo-300/80 bg-gradient-to-br from-[#EEF2FF] via-white to-[#FFF4EE] shadow-sm flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#5B5CE6] text-white text-[10px] font-extrabold uppercase tracking-wider">
+                    ⭐ Chính thức từ ViVu
+                  </span>
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {row.clones} lượt Clone
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-display font-extrabold text-base text-zinc-900 leading-snug">
+                    {row.emoji} {row.title}
+                  </h3>
+                  <p className="text-xs text-zinc-600 mt-1">
+                    {row.destination} · {row.days_count} ngày · Dự kiến{" "}
+                    <strong className="text-zinc-900">
+                      {formatCompactVND(row.budget)}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleCloneCurated(row)}
+                className="tactile-btn w-full py-2.5 rounded-2xl bg-[#5B5CE6] hover:bg-[#4F46E5] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Clone lịch trình chính thức
+              </button>
+            </TiltCard3D>
+          ))}
+
+          {COMMUNITY_TEMPLATES.map((tpl, idx) => {
+            const bgClasses = [
+              "from-[#EFF6FF] via-white to-[#F5F8FF] border-sky-200/70",
+              "from-[#EEF2FF] via-white to-[#F5F7FF] border-indigo-200/70",
+              "from-[#FFF4EE] via-white to-[#FFF9F5] border-orange-200/70",
+            ];
+            return (
+              <TiltCard3D
+                key={tpl.id}
+                maxTilt={5}
+                className={`rounded-3xl p-5 border-[1.5px] bg-gradient-to-br shadow-xs flex flex-col justify-between gap-4 ${
+                  bgClasses[idx % bgClasses.length]
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{tpl.trip.emoji}</span>
+                    <span className="px-2.5 py-1 rounded-full bg-white border border-zinc-200/70 text-[11px] font-bold text-[#5B5CE6]">
+                      {tpl.trip.days.length} ngày
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-base text-zinc-900 leading-snug">
+                      {tpl.trip.title}
+                    </h3>
+                    <p className="text-xs text-zinc-600 mt-1">
+                      {tpl.trip.days.reduce((s, d) => s + d.stops.length, 0)} điểm gợi ý · Dự kiến{" "}
+                      <strong className="text-zinc-900">
+                        {formatCompactVND(tpl.trip.totalBudget)}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleClone(tpl)}
+                  className="tactile-btn w-full py-2.5 rounded-2xl bg-[#FF6B4A] hover:bg-[#F25A38] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Clone chuyến này về chỉnh sửa
+                </button>
+              </TiltCard3D>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Section 2: Real Cloud Reviews + Real User Stats/Badges */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-lg font-extrabold text-zinc-900">
+                Review thật trên ViVu ({reviews.length})
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Lưu trực tiếp lên Supabase PostgreSQL · Chấm View, Giá, Đồ ăn, Độ sống ảo
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowReviewForm((v) => !v)}
+              className="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#5B5CE6] text-white text-xs font-bold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {showReviewForm ? "Đóng form" : "Viết Review"}
+            </button>
+          </div>
+
+          {showReviewForm && (
+            <motion.form
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              onSubmit={handleCreateReview}
+              className="clean-card rounded-3xl p-5 space-y-3.5 border-indigo-200/80"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={placeName}
+                  onChange={(e) => setPlaceName(e.target.value)}
+                  placeholder="Tên quán / địa điểm..."
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="Thành phố (vd: Đà Lạt, Cần Thơ...)"
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+              </div>
+
+              <textarea
+                required
+                rows={3}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Chia sẻ trải nghiệm thật của bạn..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+              />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                {[
+                  { label: "View", val: scoreView, set: setScoreView },
+                  { label: "Đồ ăn", val: scoreFood, set: setScoreFood },
+                  { label: "Giá cả", val: scorePrice, set: setScorePrice },
+                  { label: "Sống ảo", val: scoreVibe, set: setScoreVibe },
+                ].map((item) => (
+                  <label
+                    key={item.label}
+                    className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/70 flex flex-col gap-1"
+                  >
+                    <span className="text-[11px] font-bold text-zinc-600">
+                      {item.label}: {item.val}/5
+                    </span>
+                    <input
+                      type="range"
+                      min={1}
+                      max={5}
+                      step={0.5}
+                      value={item.val}
+                      onChange={(e) => item.set(Number(e.target.value))}
+                      className="accent-[#5B5CE6]"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                className="tactile-btn px-5 py-2.5 rounded-2xl bg-[#FF6B4A] text-white text-xs font-bold cursor-pointer"
+              >
+                Đăng Review với tên {currentUserName}
+              </button>
+            </motion.form>
+          )}
+
+          {reviews.length === 0 ? (
+            <div className="clean-card rounded-3xl p-8 text-center space-y-2 border-dashed">
+              <p className="text-sm font-bold text-zinc-800">
+                Chưa có review nào trên hệ thống
+              </p>
+              <p className="text-xs text-zinc-500">
+                Hãy là người đầu tiên chia sẻ review quán ngon hoặc điểm check-in yêu thích của bạn!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {reviews.map((rev) => {
+                const avgWandr = (
+                  (rev.scores.view +
+                    rev.scores.price +
+                    rev.scores.food +
+                    rev.scores.service +
+                    rev.scores.vibe) /
+                  5
+                ).toFixed(1);
+
+                return (
+                  <div key={rev.id} className="clean-card rounded-3xl p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-bold text-zinc-900">
+                          {rev.placeName}{" "}
+                          <span className="text-xs font-medium text-zinc-400">
+                            · {rev.destination}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {rev.authorName} ({rev.authorHandle}) · {rev.createdAt}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2.5 py-1 rounded-xl bg-[#EEF2FF] text-[#5B5CE6] text-xs font-extrabold">
+                          ViVu {avgWandr}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-bold inline-flex items-center gap-1">
+                          <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                          GG {rev.ratingGoogle}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-zinc-700 leading-relaxed">
+                      {rev.comment}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      <span className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/70 text-zinc-700 font-semibold">
+                        View {rev.scores.view}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/70 text-zinc-700 font-semibold">
+                        Giá {rev.scores.price}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/70 text-zinc-700 font-semibold">
+                        Đồ ăn {rev.scores.food}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFF4EE] border border-orange-200/70 text-[#E04E2E] font-bold">
+                        ✨ Sống ảo {rev.scores.vibe}/5
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-zinc-100">
+                      <div className="flex flex-wrap gap-1.5">
+                        {rev.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="text-[11px] font-medium text-zinc-500"
+                          >
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onToggleLikeReview(rev.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                          rev.likedByMe
+                            ? "bg-rose-50 text-rose-600 border border-rose-200"
+                            : "bg-zinc-50 text-zinc-600 border border-zinc-200 hover:bg-rose-50"
+                        }`}
+                      >
+                        <Heart
+                          className={`w-3.5 h-3.5 ${
+                            rev.likedByMe ? "fill-rose-500 text-rose-500" : ""
+                          }`}
+                        />
+                        {rev.likes}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Real Profile Stats & Unlocked Badges */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="clean-card rounded-3xl p-5 space-y-3">
+            <h3 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-1.5">
+              <Flame className="w-4 h-4 text-[#FF6B4A]" /> Hồ sơ {currentUserName}
+            </h3>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                <div className="font-display text-lg font-extrabold text-[#5B5CE6]">
+                  {tripsCount}
+                </div>
+                <div className="text-[10px] font-semibold text-zinc-500">
+                  Chuyến đi
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                <div className="font-display text-lg font-extrabold text-emerald-600">
+                  {completedStopsCount}
+                </div>
+                <div className="text-[10px] font-semibold text-zinc-500">
+                  Check-in
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                <div className="font-display text-lg font-extrabold text-[#FF6B4A]">
+                  {reviews.length}
+                </div>
+                <div className="text-[10px] font-semibold text-zinc-500">
+                  Reviews
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="clean-card rounded-3xl p-5 space-y-3">
+            <h3 className="font-display text-sm font-extrabold text-zinc-900 flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-[#5B5CE6]" /> Huy hiệu đã mở khoá
+            </h3>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {realBadges.map((b) => (
+                <div
+                  key={b.title}
+                  className={`p-3 rounded-2xl border ${
+                    b.unlocked
+                      ? b.bg
+                      : "bg-zinc-50 border-zinc-200/60 opacity-50 grayscale"
+                  }`}
+                >
+                  <div className="text-lg">{b.emoji}</div>
+                  <div className="font-bold text-zinc-900 mt-1">{b.title}</div>
+                  <div className="text-[10px] text-zinc-500">{b.desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,1505 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowLeft,
+  Ban,
+  Bell,
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Gauge,
+  Globe,
+  Loader2,
+  Lock,
+  MapPin,
+  Megaphone,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  Users,
+  Wallet,
+  XCircle,
+} from "lucide-react";
+import ViVuLogo from "@/components/ViVuLogo";
+import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
+import { isAdminEmail } from "@/lib/adminConfig";
+import {
+  AdPlacement,
+  AdRow,
+  AdminProfileRow,
+  CuratedTripRow,
+} from "@/lib/adminServices";
+import { Trip, WandrReview } from "@/types/wandr";
+import { formatCompactVND } from "@/lib/routeUtils";
+
+interface TripRow {
+  id: string;
+  title: string;
+  destination: string;
+  is_public: boolean;
+  updated_at: string;
+  data: Trip;
+}
+
+interface ReviewRow {
+  id: string;
+  place_name: string;
+  destination: string;
+  likes: number;
+  created_at: string;
+  data: WandrReview;
+}
+
+interface HealthCheckResult {
+  name: string;
+  status: "ok" | "error" | "checking";
+  latencyMs: number | null;
+  detail: string;
+}
+
+interface BrowserPerfMetrics {
+  ttfbMs: number;
+  domReadyMs: number;
+  loadMs: number;
+  online: boolean;
+  memoryMb: number | null;
+}
+
+type AdminSection =
+  | "overview"
+  | "users"
+  | "curated"
+  | "ads"
+  | "trips"
+  | "reviews"
+  | "seo";
+
+const AD_BG_PRESETS = [
+  { label: "Đào pastel", hex: "#FFF4EE" },
+  { label: "Lavender", hex: "#EEF2FF" },
+  { label: "Mint dịu", hex: "#ECFDF5" },
+  { label: "Vàng bơ", hex: "#FEFCE8" },
+];
+
+export default function ViVuAdminPage() {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authorizedEmail, setAuthorizedEmail] = useState<string | null>(null);
+  const [currentEmail, setCurrentEmail] = useState<string | null>(null);
+
+  const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [loadingData, setLoadingData] = useState(true);
+  const [missingAdminTables, setMissingAdminTables] = useState(false);
+
+  // Real Supabase Tables
+  const [trips, setTrips] = useState<TripRow[]>([]);
+  const [reviews, setReviews] = useState<ReviewRow[]>([]);
+  const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
+  const [curatedTrips, setCuratedTrips] = useState<CuratedTripRow[]>([]);
+  const [ads, setAds] = useState<AdRow[]>([]);
+
+  // Site announcement banner
+  const [announcementText, setAnnouncementText] = useState("");
+  const [announcementActive, setAnnouncementActive] = useState(false);
+  const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+
+  // Curated Trip Creator Form
+  const [cTitle, setCTitle] = useState("");
+  const [cDest, setCDest] = useState("Đà Lạt");
+  const [cCountry, setCCountry] = useState("Việt Nam");
+  const [cEmoji, setCEmoji] = useState("🌲");
+  const [cDays, setCDays] = useState(3);
+  const [cBudgetMillion, setCBudgetMillion] = useState(5);
+  const [cStopsInput, setCStopsInput] = useState(
+    "Hồ Xuân Hương, Tiệm Cà Phê Túi Mơ To, Chợ Đêm Đà Lạt"
+  );
+
+  // Ad Creator Form
+  const [adTitle, setAdTitle] = useState("");
+  const [adSubtitle, setAdSubtitle] = useState("");
+  const [adCta, setAdCta] = useState("Xem ưu đãi");
+  const [adUrl, setAdUrl] = useState("https://");
+  const [adPlacement, setAdPlacement] = useState<AdPlacement>("home_banner");
+  const [adBadge, setAdBadge] = useState("Tài trợ · Đối tác ViVu");
+  const [adBg, setAdBg] = useState("#FFF4EE");
+
+  // Filters & Telemetry
+  const [searchTerm, setSearchTerm] = useState("");
+  const [healthChecks, setHealthChecks] = useState<HealthCheckResult[]>([]);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [perfMetrics, setPerfMetrics] = useState<BrowserPerfMetrics | null>(
+    null
+  );
+
+  // Measure real browser navigation performance
+  useEffect(() => {
+    try {
+      const nav = performance.getEntriesByType(
+        "navigation"
+      )[0] as PerformanceNavigationTiming | undefined;
+      const mem = (
+        performance as Performance & {
+          memory?: { usedJSHeapSize: number };
+        }
+      ).memory;
+
+      setPerfMetrics({
+        ttfbMs: nav
+          ? Math.max(1, Math.round(nav.responseStart - nav.requestStart))
+          : 0,
+        domReadyMs: nav
+          ? Math.max(1, Math.round(nav.domContentLoadedEventEnd - nav.startTime))
+          : 0,
+        loadMs: nav
+          ? Math.max(1, Math.round(nav.loadEventEnd - nav.startTime))
+          : 0,
+        online: navigator.onLine,
+        memoryMb: mem ? Math.round(mem.usedJSHeapSize / (1024 * 1024)) : null,
+      });
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  // Load all real tables from Supabase
+  const loadAdminData = useCallback(async () => {
+    setLoadingData(true);
+    if (!supabase || !isSupabaseConfigured) {
+      setLoadingData(false);
+      return;
+    }
+
+    try {
+      const [
+        tripsRes,
+        reviewsRes,
+        profilesRes,
+        curatedRes,
+        adsRes,
+        settingsRes,
+      ] = await Promise.all([
+        supabase
+          .from("wandr_trips")
+          .select("id,title,destination,is_public,updated_at,data")
+          .order("updated_at", { ascending: false }),
+        supabase
+          .from("wandr_reviews")
+          .select("id,place_name,destination,likes,created_at,data")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("profiles")
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("vivu_curated_trips")
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("vivu_ads")
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("vivu_settings")
+          .select("*")
+          .eq("id", "global")
+          .single(),
+      ]);
+
+      if (tripsRes.data) setTrips(tripsRes.data as TripRow[]);
+      if (reviewsRes.data) setReviews(reviewsRes.data as ReviewRow[]);
+      if (profilesRes.data) setProfiles(profilesRes.data as AdminProfileRow[]);
+
+      if (curatedRes.error || adsRes.error) {
+        setMissingAdminTables(true);
+      } else {
+        setMissingAdminTables(false);
+        if (curatedRes.data) setCuratedTrips(curatedRes.data as CuratedTripRow[]);
+        if (adsRes.data) setAds(adsRes.data as AdRow[]);
+      }
+
+      if (settingsRes.data) {
+        setAnnouncementText(settingsRes.data.announcement_text || "");
+        setAnnouncementActive(Boolean(settingsRes.data.announcement_active));
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  // Live API Latency Checks
+  const runHealthChecks = useCallback(async () => {
+    setCheckingHealth(true);
+    const measure = async (
+      name: string,
+      fn: () => Promise<string>
+    ): Promise<HealthCheckResult> => {
+      const t0 = performance.now();
+      try {
+        const detail = await fn();
+        return {
+          name,
+          status: "ok",
+          latencyMs: Math.round(performance.now() - t0),
+          detail,
+        };
+      } catch (err) {
+        return {
+          name,
+          status: "error",
+          latencyMs: Math.round(performance.now() - t0),
+          detail: err instanceof Error ? err.message : "Lỗi kết nối",
+        };
+      }
+    };
+
+    const results = await Promise.all([
+      measure("Supabase PostgreSQL", async () => {
+        if (!supabase) throw new Error("Chưa cấu hình Supabase");
+        const { error } = await supabase.from("wandr_trips").select("id").limit(1);
+        if (error) throw new Error(error.message);
+        return "Cloud DB & Realtime ổn định";
+      }),
+      measure("OpenStreetMap Search API", async () => {
+        const res = await fetch("/api/places/search?q=Da+Lat");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const j = await res.json();
+        return `Trả về ${j.results?.length || 0} địa điểm thật`;
+      }),
+      measure("OSRM Street Routing", async () => {
+        const res = await fetch(
+          "https://router.project-osrm.org/route/v1/driving/108.445,11.940;108.481,11.950?overview=false"
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return "Vẽ đường phố thực tế hoạt động";
+      }),
+      measure("SEO Sitemap & Robots", async () => {
+        const [s, r] = await Promise.all([
+          fetch("/sitemap.xml"),
+          fetch("/robots.txt"),
+        ]);
+        if (!s.ok || !r.ok) throw new Error("Thiếu file SEO");
+        return "sitemap.xml & robots.txt sẵn sàng";
+      }),
+    ]);
+
+    setHealthChecks(results);
+    setCheckingHealth(false);
+  }, []);
+
+  // Verify site owner admin privilege before loading admin data
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifyOwner() {
+      if (!supabase || !isSupabaseConfigured) {
+        if (!cancelled) setAuthChecking(false);
+        return;
+      }
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      const email = user?.email || null;
+      let hasDbAdminRole = false;
+
+      if (user) {
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("role,is_banned")
+          .eq("id", user.id)
+          .single();
+        if (prof && prof.role === "admin" && !prof.is_banned) {
+          hasDbAdminRole = true;
+        }
+      }
+
+      if (!cancelled) {
+        setCurrentEmail(email);
+        if (isAdminEmail(email) || hasDbAdminRole) {
+          setAuthorizedEmail(email || user?.id || "admin");
+        }
+        setAuthChecking(false);
+      }
+    }
+
+    verifyOwner();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authorizedEmail) return;
+    loadAdminData();
+    runHealthChecks();
+  }, [authorizedEmail, loadAdminData, runHealthChecks]);
+
+  // --- ADMIN ACTIONS ---
+
+  const handleSaveAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setSavingAnnouncement(true);
+    await supabase.from("vivu_settings").upsert({
+      id: "global",
+      announcement_text: announcementText.trim(),
+      announcement_active: announcementActive,
+      updated_at: new Date().toISOString(),
+    });
+    setSavingAnnouncement(false);
+  };
+
+  const handleToggleBanUser = async (p: AdminProfileRow) => {
+    if (!supabase) return;
+    const nextBanned = !p.is_banned;
+    const { error } = await supabase
+      .from("profiles")
+      .update({ is_banned: nextBanned })
+      .eq("id", p.id);
+    if (!error) {
+      setProfiles((prev) =>
+        prev.map((row) =>
+          row.id === p.id ? { ...row, is_banned: nextBanned } : row
+        )
+      );
+    }
+  };
+
+  const handleChangeUserRole = async (p: AdminProfileRow, nextRole: string) => {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("profiles")
+      .update({ role: nextRole })
+      .eq("id", p.id);
+    if (!error) {
+      setProfiles((prev) =>
+        prev.map((row) => (row.id === p.id ? { ...row, role: nextRole } : row))
+      );
+    }
+  };
+
+  const handleCreateCuratedTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !cTitle.trim() || !cDest.trim()) return;
+
+    const id = `curated-${Date.now()}`;
+    const budget = cBudgetMillion * 1_000_000;
+    const stopNames = cStopsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const dayColors = ["#0284c7", "#ea580c", "#059669", "#7c3aed", "#d97706"];
+
+    const days = Array.from({ length: cDays }, (_, dIdx) => {
+      const dateObj = new Date();
+      dateObj.setDate(dateObj.getDate() + dIdx + 7);
+      const stopsForDay = stopNames
+        .filter((_, sIdx) => sIdx % cDays === dIdx)
+        .map((name, idx) => ({
+          id: `st-${Date.now()}-${dIdx}-${idx}`,
+          stopId: `stop-${Date.now()}-${dIdx}-${idx}`,
+          placeId: `vivu_admin_${Date.now()}_${idx}`,
+          name,
+          category: "sightseeing" as const,
+          address: `${cDest}, ${cCountry}`,
+          lat: 11.9404 + dIdx * 0.01 + idx * 0.005,
+          lng: 108.4583 + idx * 0.008,
+          openHours: "08:00 - 21:00",
+          estimatedCost: 100000,
+          durationMin: 90,
+          ratingGoogle: 4.6,
+          ratingWandr: 4.8,
+          vibeScore: 4.8,
+          tags: ["Admin chọn lọc"],
+          emoji: cEmoji || "📍",
+          startTime: `${String(9 + idx * 3).padStart(2, "0")}:00`,
+        }));
+
+      return {
+        id: `cday-${Date.now()}-${dIdx}`,
+        dayNumber: dIdx + 1,
+        date: dateObj.toISOString().slice(0, 10),
+        weekday: dateObj.getDay(),
+        title: `Ngày ${dIdx + 1} khám phá ${cDest}`,
+        color: dayColors[dIdx % dayColors.length],
+        stops: stopsForDay,
+      };
+    });
+
+    const tripData: Trip = {
+      id,
+      title: cTitle.trim(),
+      destination: cDest.trim(),
+      country: cCountry.trim() || "Việt Nam",
+      coverGradient: "from-sky-50 to-white",
+      emoji: cEmoji || "✨",
+      startDate: days[0].date,
+      endDate: days[days.length - 1].date,
+      totalBudget: budget,
+      categoryBudgets: {
+        food: Math.round(budget * 0.35),
+        stay: Math.round(budget * 0.3),
+        transport: Math.round(budget * 0.2),
+        ticket: Math.round(budget * 0.1),
+        shopping: Math.round(budget * 0.05),
+      },
+      styles: ["chill", "food_tour"],
+      members: [],
+      days,
+      expenses: [],
+      polls: [],
+      messages: [],
+      checklist: [],
+      routeMode: "save_time",
+      lat: 11.9404,
+      lng: 108.4583,
+    };
+
+    const row: Omit<CuratedTripRow, "created_at"> = {
+      id,
+      title: cTitle.trim(),
+      destination: cDest.trim(),
+      country: cCountry.trim() || "Việt Nam",
+      emoji: cEmoji || "✨",
+      days_count: cDays,
+      budget,
+      is_active: true,
+      is_featured: true,
+      clones: 0,
+      trip_data: tripData,
+    };
+
+    const { error } = await supabase.from("vivu_curated_trips").insert(row);
+    if (!error) {
+      setCuratedTrips((prev) => [
+        { ...row, created_at: new Date().toISOString() },
+        ...prev,
+      ]);
+      setCTitle("");
+      setCStopsInput("");
+    }
+  };
+
+  const handleToggleCurated = async (row: CuratedTripRow) => {
+    if (!supabase) return;
+    const next = !row.is_active;
+    const { error } = await supabase
+      .from("vivu_curated_trips")
+      .update({ is_active: next })
+      .eq("id", row.id);
+    if (!error) {
+      setCuratedTrips((prev) =>
+        prev.map((c) => (c.id === row.id ? { ...c, is_active: next } : c))
+      );
+    }
+  };
+
+  const handleDeleteCurated = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("vivu_curated_trips")
+      .delete()
+      .eq("id", id);
+    if (!error) {
+      setCuratedTrips((prev) => prev.filter((c) => c.id !== id));
+    }
+  };
+
+  const handleCreateAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !adTitle.trim() || !adUrl.trim()) return;
+
+    const row: Omit<AdRow, "created_at"> = {
+      id: `ad-${Date.now()}`,
+      title: adTitle.trim(),
+      subtitle: adSubtitle.trim(),
+      cta_label: adCta.trim() || "Xem ưu đãi",
+      target_url: adUrl.trim(),
+      placement: adPlacement,
+      badge: adBadge.trim() || "Tài trợ",
+      accent_bg: adBg,
+      is_active: true,
+      clicks: 0,
+    };
+
+    const { error } = await supabase.from("vivu_ads").insert(row);
+    if (!error) {
+      setAds((prev) => [
+        { ...row, created_at: new Date().toISOString() },
+        ...prev,
+      ]);
+      setAdTitle("");
+      setAdSubtitle("");
+      setAdUrl("https://");
+    }
+  };
+
+  const handleToggleAd = async (ad: AdRow) => {
+    if (!supabase) return;
+    const next = !ad.is_active;
+    const { error } = await supabase
+      .from("vivu_ads")
+      .update({ is_active: next })
+      .eq("id", ad.id);
+    if (!error) {
+      setAds((prev) =>
+        prev.map((a) => (a.id === ad.id ? { ...a, is_active: next } : a))
+      );
+    }
+  };
+
+  const handleDeleteAd = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.from("vivu_ads").delete().eq("id", id);
+    if (!error) {
+      setAds((prev) => prev.filter((a) => a.id !== id));
+    }
+  };
+
+  const handleToggleTripVisibility = async (row: TripRow) => {
+    if (!supabase) return;
+    const nextPublic = !row.is_public;
+    const { error } = await supabase
+      .from("wandr_trips")
+      .update({ is_public: nextPublic })
+      .eq("id", row.id);
+    if (!error) {
+      setTrips((prev) =>
+        prev.map((t) =>
+          t.id === row.id ? { ...t, is_public: nextPublic } : t
+        )
+      );
+    }
+  };
+
+  const handleDeleteTrip = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.from("wandr_trips").delete().eq("id", id);
+    if (!error) {
+      setTrips((prev) => prev.filter((t) => t.id !== id));
+    }
+  };
+
+  const handleDeleteReview = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("wandr_reviews")
+      .delete()
+      .eq("id", id);
+    if (!error) {
+      setReviews((prev) => prev.filter((r) => r.id !== id));
+    }
+  };
+
+  // Aggregated real stats
+  const summary = useMemo(() => {
+    const totalStops = trips.reduce(
+      (sum, row) =>
+        sum +
+        (row.data?.days?.reduce((dSum, d) => dSum + (d.stops?.length || 0), 0) ||
+          0),
+      0
+    );
+    const totalBudget = trips.reduce(
+      (sum, row) => sum + (row.data?.totalBudget || 0),
+      0
+    );
+    const totalAdClicks = ads.reduce((sum, a) => sum + (a.clicks || 0), 0);
+    const destMap: Record<string, number> = {};
+    for (const t of trips) {
+      const dest = t.destination || "Khác";
+      destMap[dest] = (destMap[dest] || 0) + 1;
+    }
+    const topDestinations = Object.entries(destMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+
+    return { totalStops, totalBudget, totalAdClicks, topDestinations };
+  }, [trips, ads]);
+
+  const filteredTrips = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return trips;
+    return trips.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.destination.toLowerCase().includes(q)
+    );
+  }, [trips, searchTerm]);
+
+  // --- AUTH GUARD ---
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+        <div className="clean-card rounded-3xl p-8 text-center space-y-3 max-w-sm w-full">
+          <Loader2 className="w-8 h-8 animate-spin text-[#5B5CE6] mx-auto" />
+          <p className="text-xs font-bold text-zinc-600">
+            Đang xác thực quyền Chủ Website...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authorizedEmail) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+        <div className="clean-card rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
+          <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="font-display text-xl font-extrabold text-zinc-900">
+              404 · Không tìm thấy trang
+            </h1>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              {currentEmail
+                ? "Đường dẫn này không tồn tại hoặc tài khoản của bạn không có quyền truy cập."
+                : "Đường dẫn này không tồn tại hoặc yêu cầu đăng nhập tài khoản quản trị."}
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="tactile-btn inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-zinc-900 text-white text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Quay lại trang chủ ViVu
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-zinc-900 pb-16">
+      {/* Top Admin Header */}
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-zinc-200/80">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <Link href="/" className="hover:opacity-90 transition-opacity">
+              <ViVuLogo size="sm" showTagline={false} />
+            </Link>
+            <span className="h-5 w-px bg-zinc-200" />
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#5B5CE6] bg-[#EEF2FF] px-3 py-1 rounded-full">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Admin Studio · {authorizedEmail}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                loadAdminData();
+                runHealthChecks();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold cursor-pointer transition-colors"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  loadingData || checkingHealth ? "animate-spin" : ""
+                }`}
+              />
+              Làm mới
+            </button>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Về ViVu
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
+        {/* Notice if admin_schema.sql hasn't been executed yet */}
+        {missingAdminTables && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+            <div className="font-bold">
+              ⚠️ Chưa tạo các bảng Admin mở rộng (`vivu_curated_trips`, `vivu_ads`, `vivu_settings`)
+            </div>
+            <p>
+              Hãy mở Supabase SQL Editor và chạy file{" "}
+              <code>wandr/supabase/admin_schema.sql</code> để bật lưu Chuyến đi mẫu Admin, Quảng cáo & Thông báo toàn hệ thống!
+            </p>
+          </div>
+        )}
+
+        {/* Section Tabs */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "overview", label: "Hiệu suất & Thông báo", icon: <Gauge className="w-3.5 h-3.5" /> },
+            { id: "users", label: `Người dùng (${profiles.length})`, icon: <Users className="w-3.5 h-3.5" /> },
+            { id: "curated", label: `Trip Admin soạn (${curatedTrips.length})`, icon: <Sparkles className="w-3.5 h-3.5" /> },
+            { id: "ads", label: `Quảng cáo (${ads.length})`, icon: <Megaphone className="w-3.5 h-3.5" /> },
+            { id: "trips", label: `Trip User (${trips.length})`, icon: <MapPin className="w-3.5 h-3.5" /> },
+            { id: "reviews", label: `Reviews (${reviews.length})`, icon: <MessageSquare className="w-3.5 h-3.5" /> },
+            { id: "seo", label: "SEO & Hạ tầng", icon: <Globe className="w-3.5 h-3.5" /> },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSection(tab.id as AdminSection)}
+              className={`px-3.5 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                activeSection === tab.id
+                  ? "bg-zinc-900 text-white border-zinc-900"
+                  : "bg-white text-zinc-700 border-zinc-200 hover:border-[#5B5CE6]"
+              }`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 1. OVERVIEW, PERFORMANCE & GLOBAL ANNOUNCEMENT */}
+        {activeSection === "overview" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="clean-card rounded-3xl p-5 space-y-1">
+                <div className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+                  <Database className="w-4 h-4 text-[#5B5CE6]" /> Chuyến đi Cloud
+                </div>
+                <div className="font-display text-3xl font-extrabold text-zinc-900">
+                  {trips.length}
+                </div>
+                <div className="text-[11px] text-zinc-500">
+                  {summary.totalStops} điểm dừng · {curatedTrips.length} mẫu Admin
+                </div>
+              </div>
+
+              <div className="clean-card rounded-3xl p-5 space-y-1">
+                <div className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-emerald-600" /> Người dùng
+                </div>
+                <div className="font-display text-3xl font-extrabold text-zinc-900">
+                  {profiles.length}
+                </div>
+                <div className="text-[11px] text-zinc-500">
+                  {profiles.filter((p) => p.is_banned).length} tài khoản đang bị khoá
+                </div>
+              </div>
+
+              <div className="clean-card rounded-3xl p-5 space-y-1">
+                <div className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+                  <Megaphone className="w-4 h-4 text-[#FF6B4A]" /> Lượt click QC
+                </div>
+                <div className="font-display text-3xl font-extrabold text-[#FF6B4A]">
+                  {summary.totalAdClicks}
+                </div>
+                <div className="text-[11px] text-zinc-500">
+                  Từ {ads.filter((a) => a.is_active).length} chiến dịch đang chạy
+                </div>
+              </div>
+
+              <div className="clean-card rounded-3xl p-5 space-y-1">
+                <div className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-amber-600" /> Ngân sách quản lý
+                </div>
+                <div className="font-display text-3xl font-extrabold text-[#5B5CE6]">
+                  {formatCompactVND(summary.totalBudget)}
+                </div>
+                <div className="text-[11px] text-zinc-500">
+                  {reviews.length} review cộng đồng
+                </div>
+              </div>
+            </div>
+
+            {/* Global Announcement Bar Editor */}
+            <form
+              onSubmit={handleSaveAnnouncement}
+              className="clean-card rounded-3xl p-5 flex flex-col md:flex-row md:items-center gap-3"
+            >
+              <div className="flex items-center gap-2 shrink-0 text-xs font-extrabold text-zinc-900">
+                <Bell className="w-4 h-4 text-[#FF6B4A]" /> Thông báo toàn web:
+              </div>
+              <input
+                type="text"
+                value={announcementText}
+                onChange={(e) => setAnnouncementText(e.target.value)}
+                placeholder="VD: 🎉 ViVu vừa cập nhật lịch trình Đà Lạt mùa hoa dã quỳ!"
+                className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+              />
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={announcementActive}
+                  onChange={(e) => setAnnouncementActive(e.target.checked)}
+                  className="accent-[#5B5CE6]"
+                />
+                Hiển thị
+              </label>
+              <button
+                type="submit"
+                disabled={savingAnnouncement}
+                className="tactile-btn px-4 py-2 rounded-xl bg-[#5B5CE6] text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                {savingAnnouncement ? "Đang lưu..." : "Lưu thông báo"}
+              </button>
+            </form>
+
+            {/* Live API Health + Web Vitals */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 clean-card rounded-3xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#5B5CE6]" />
+                    Giám sát độ trễ API (Realtime)
+                  </h2>
+                  <button
+                    type="button"
+                    disabled={checkingHealth}
+                    onClick={runHealthChecks}
+                    className="px-3 py-1.5 rounded-xl bg-[#EEF2FF] text-[#5B5CE6] text-xs font-bold hover:bg-[#5B5CE6] hover:text-white transition-colors cursor-pointer"
+                  >
+                    {checkingHealth ? "Đang đo..." : "Đo lại"}
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {healthChecks.map((hc) => (
+                    <div
+                      key={hc.name}
+                      className="p-3.5 rounded-2xl bg-zinc-50/80 border border-zinc-200/70 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {hc.status === "ok" ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-500 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-zinc-900">
+                            {hc.name}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 truncate">
+                            {hc.detail}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 ${
+                          hc.status === "ok"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {hc.latencyMs !== null ? `${hc.latencyMs} ms` : "..."}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 clean-card rounded-3xl p-5 space-y-3.5">
+                <h2 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-2">
+                  <Gauge className="w-4 h-4 text-[#FF6B4A]" />
+                  Hiệu suất tải trang (Web Vitals)
+                </h2>
+                {perfMetrics && (
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                      <div className="text-zinc-500 text-[11px]">TTFB</div>
+                      <div className="font-display text-lg font-extrabold text-emerald-600 mt-0.5">
+                        {perfMetrics.ttfbMs} ms
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                      <div className="text-zinc-500 text-[11px]">DOM Ready</div>
+                      <div className="font-display text-lg font-extrabold text-[#5B5CE6] mt-0.5">
+                        {perfMetrics.domReadyMs} ms
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                      <div className="text-zinc-500 text-[11px]">Kết nối</div>
+                      <div className="font-bold text-zinc-900 mt-1">
+                        {perfMetrics.online ? "🟢 Online" : "🔴 Offline"}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70">
+                      <div className="text-zinc-500 text-[11px]">JS Heap RAM</div>
+                      <div className="font-display text-lg font-extrabold text-zinc-900 mt-0.5">
+                        {perfMetrics.memoryMb !== null
+                          ? `${perfMetrics.memoryMb} MB`
+                          : "N/A"}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. USER MODERATION */}
+        {activeSection === "users" && (
+          <div className="clean-card rounded-3xl p-5 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-extrabold text-zinc-900">
+                Kiểm duyệt Người dùng ({profiles.length})
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Phân quyền (User / Verified / Admin) hoặc Khoá tài khoản vi phạm trực tiếp trên Supabase
+              </p>
+            </div>
+
+            {profiles.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">
+                Chưa có người dùng nào trong bảng profiles.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-zinc-500">
+                      <th className="py-2.5 pr-4 font-bold">Người dùng</th>
+                      <th className="py-2.5 px-3 font-bold">Vai trò</th>
+                      <th className="py-2.5 px-3 font-bold">Trạng thái</th>
+                      <th className="py-2.5 pl-3 font-bold text-right">Kiểm duyệt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {profiles.map((p) => (
+                      <tr key={p.id} className="hover:bg-zinc-50/70">
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center gap-2.5">
+                            {p.avatar?.startsWith("http") ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={p.avatar}
+                                alt={p.display_name}
+                                referrerPolicy="no-referrer"
+                                className="w-8 h-8 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-sm">
+                                {p.avatar || "😎"}
+                              </span>
+                            )}
+                            <div>
+                              <div className="font-bold text-zinc-900">
+                                {p.display_name}
+                              </div>
+                              <div className="text-[11px] text-zinc-500">
+                                {p.email || p.id.slice(0, 12)}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <select
+                            value={p.role || "user"}
+                            onChange={(e) =>
+                              handleChangeUserRole(p, e.target.value)
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-xs font-bold text-zinc-800"
+                          >
+                            <option value="user">User thường</option>
+                            <option value="verified">⭐ Verified Creator</option>
+                            <option value="admin">🛡️ Admin</option>
+                          </select>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              p.is_banned
+                                ? "bg-red-50 text-red-700"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {p.is_banned ? "Đã khoá" : "Hoạt động"}
+                          </span>
+                        </td>
+                        <td className="py-3 pl-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleBanUser(p)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                              p.is_banned
+                                ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-red-50 text-red-600 hover:bg-red-100"
+                            }`}
+                          >
+                            {p.is_banned ? (
+                              <>
+                                <UserCheck className="w-3.5 h-3.5" /> Mở khoá
+                              </>
+                            ) : (
+                              <>
+                                <Ban className="w-3.5 h-3.5" /> Khoá tài khoản
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. CURATED OFFICIAL TRIPS BY ADMIN */}
+        {activeSection === "curated" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form
+              onSubmit={handleCreateCuratedTrip}
+              className="lg:col-span-5 clean-card rounded-3xl p-5 space-y-3 h-fit"
+            >
+              <h2 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#5B5CE6]" />
+                Đăng Chuyến đi Admin soạn sẵn
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Sẽ hiển thị nổi bật với huy hiệu <strong>Chính thức từ ViVu</strong> ở mục Cộng đồng để người dùng bấm Clone ngay.
+              </p>
+
+              <input
+                type="text"
+                required
+                value={cTitle}
+                onChange={(e) => setCTitle(e.target.value)}
+                placeholder="Tiêu đề (vd: Đà Lạt Mùa Dã Quỳ 3N2Đ)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={cDest}
+                  onChange={(e) => setCDest(e.target.value)}
+                  placeholder="Điểm đến"
+                  className="col-span-2 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
+                />
+                <input
+                  type="text"
+                  value={cEmoji}
+                  onChange={(e) => setCEmoji(e.target.value)}
+                  placeholder="Emoji"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-center"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={cCountry}
+                  onChange={(e) => setCCountry(e.target.value)}
+                  placeholder="Quốc gia"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={14}
+                  value={cDays}
+                  onChange={(e) => setCDays(Number(e.target.value))}
+                  placeholder="Ngày"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-center font-bold"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={cBudgetMillion}
+                  onChange={(e) => setCBudgetMillion(Number(e.target.value))}
+                  placeholder="Triệu đ"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-center font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                  Các điểm dừng nổi bật (cách nhau bằng dấu phẩy)
+                </label>
+                <textarea
+                  rows={3}
+                  value={cStopsInput}
+                  onChange={(e) => setCStopsInput(e.target.value)}
+                  placeholder="Hồ Xuân Hương, Quán Cafe A, Chợ Đêm..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="tactile-btn w-full py-2.5 rounded-2xl bg-[#5B5CE6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Đăng chuyến đi chính thức
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 clean-card rounded-3xl p-5 space-y-3">
+              <h2 className="font-display text-base font-extrabold text-zinc-900">
+                Danh sách Trip Admin đã đăng ({curatedTrips.length})
+              </h2>
+              {curatedTrips.length === 0 ? (
+                <p className="text-xs text-zinc-500 py-8 text-center">
+                  Chưa có chuyến đi chính thức nào. Soạn ở form bên trái để xuất bản lên ViVu!
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {curatedTrips.map((row) => (
+                    <div
+                      key={row.id}
+                      className="p-4 rounded-2xl bg-zinc-50/80 border border-zinc-200/70 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-zinc-900 truncate">
+                          {row.emoji} {row.title}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 mt-0.5">
+                          {row.destination} · {row.days_count} ngày ·{" "}
+                          {formatCompactVND(row.budget)} · {row.clones} lượt Clone
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCurated(row)}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
+                            row.is_active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-zinc-200 text-zinc-600"
+                          }`}
+                        >
+                          {row.is_active ? "Đang hiện" : "Đang ẩn"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCurated(row.id)}
+                          className="p-1.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 4. ADS & SPONSORED PARTNERS */}
+        {activeSection === "ads" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form
+              onSubmit={handleCreateAd}
+              className="lg:col-span-5 clean-card rounded-3xl p-5 space-y-3 h-fit"
+            >
+              <h2 className="font-display text-base font-extrabold text-zinc-900 flex items-center gap-1.5">
+                <Megaphone className="w-4 h-4 text-[#FF6B4A]" />
+                Tạo Quảng cáo / Đối tác tài trợ
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Hiển thị đẹp mắt kèm nhãn tài trợ rõ ràng và tự đếm lượt click thực tế.
+              </p>
+
+              <input
+                type="text"
+                required
+                value={adTitle}
+                onChange={(e) => setAdTitle(e.target.value)}
+                placeholder="Tiêu đề QC (vd: Giảm 20% Homestay Gỗ Thông Đà Lạt)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#FF6B4A]"
+              />
+              <input
+                type="text"
+                required
+                value={adSubtitle}
+                onChange={(e) => setAdSubtitle(e.target.value)}
+                placeholder="Mô tả ngắn ưu đãi hoặc quán địa phương..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#FF6B4A]"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={adCta}
+                  onChange={(e) => setAdCta(e.target.value)}
+                  placeholder="Chữ trên nút CTA"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
+                />
+                <input
+                  type="text"
+                  value={adBadge}
+                  onChange={(e) => setAdBadge(e.target.value)}
+                  placeholder="Nhãn (Tài trợ)"
+                  className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
+                />
+              </div>
+              <input
+                type="url"
+                required
+                value={adUrl}
+                onChange={(e) => setAdUrl(e.target.value)}
+                placeholder="Link đích (https://...)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
+              />
+              <select
+                value={adPlacement}
+                onChange={(e) => setAdPlacement(e.target.value as AdPlacement)}
+                className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-semibold"
+              >
+                <option value="home_banner">Vị trí: Banner Trang chủ (Khám phá)</option>
+                <option value="planner_card">Vị trí: Trong Tab Lịch trình</option>
+                <option value="community_banner">Vị trí: Trong Tab Cộng đồng</option>
+              </select>
+
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-zinc-500">Màu nền:</span>
+                {AD_BG_PRESETS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    onClick={() => setAdBg(c.hex)}
+                    style={{ backgroundColor: c.hex }}
+                    className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
+                      adBg === c.hex ? "border-zinc-900 scale-110" : "border-zinc-300"
+                    }`}
+                    title={c.label}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                className="tactile-btn w-full py-2.5 rounded-2xl bg-[#FF6B4A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Phát hành Quảng cáo ngay
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 clean-card rounded-3xl p-5 space-y-3">
+              <h2 className="font-display text-base font-extrabold text-zinc-900">
+                Chiến dịch Quảng cáo ({ads.length}) · Tổng {summary.totalAdClicks} clicks
+              </h2>
+              {ads.length === 0 ? (
+                <p className="text-xs text-zinc-500 py-8 text-center">
+                  Chưa có chiến dịch quảng cáo nào. Tạo ở khung bên trái để gắn lên web!
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {ads.map((ad) => (
+                    <div
+                      key={ad.id}
+                      style={{ backgroundColor: ad.accent_bg || "#FFF4EE" }}
+                      className="p-4 rounded-2xl border border-zinc-200/80 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[10px] font-extrabold uppercase text-zinc-600">
+                          {ad.badge} · Vị trí: {ad.placement} · 👆 {ad.clicks} clicks
+                        </div>
+                        <div className="text-sm font-bold text-zinc-900 truncate">
+                          {ad.title}
+                        </div>
+                        <div className="text-xs text-zinc-600 truncate">
+                          {ad.subtitle}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAd(ad)}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
+                            ad.is_active
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white text-zinc-600 border border-zinc-200"
+                          }`}
+                        >
+                          {ad.is_active ? "Đang chạy" : "Tạm tắt"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAd(ad.id)}
+                          className="p-1.5 rounded-xl bg-white text-red-600 hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 5. USER TRIPS MANAGEMENT */}
+        {activeSection === "trips" && (
+          <div className="clean-card rounded-3xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="font-display text-base font-extrabold text-zinc-900">
+                Chuyến đi của người dùng ({filteredTrips.length})
+              </h2>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Lọc theo tên hoặc điểm đến..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
+                />
+              </div>
+            </div>
+
+            {filteredTrips.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">
+                Chưa có chuyến đi nào.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-zinc-500">
+                      <th className="py-2.5 pr-4 font-bold">Tên chuyến đi</th>
+                      <th className="py-2.5 px-3 font-bold">Điểm đến</th>
+                      <th className="py-2.5 px-3 font-bold">Trạng thái</th>
+                      <th className="py-2.5 pl-3 font-bold text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {filteredTrips.map((row) => (
+                      <tr key={row.id} className="hover:bg-zinc-50/70">
+                        <td className="py-3 pr-4 font-bold text-zinc-900">
+                          {row.title}
+                        </td>
+                        <td className="py-3 px-3 text-zinc-600">
+                          {row.destination}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              row.is_public
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-zinc-100 text-zinc-600"
+                            }`}
+                          >
+                            {row.is_public ? "Công khai" : "Riêng tư"}
+                          </span>
+                        </td>
+                        <td className="py-3 pl-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTripVisibility(row)}
+                              className="p-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 cursor-pointer"
+                            >
+                              {row.is_public ? (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTrip(row.id)}
+                              className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 6. REVIEWS MODERATION */}
+        {activeSection === "reviews" && (
+          <div className="clean-card rounded-3xl p-5 space-y-4">
+            <h2 className="font-display text-base font-extrabold text-zinc-900">
+              Kiểm duyệt Review ({reviews.length})
+            </h2>
+            {reviews.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">
+                Chưa có review nào.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {reviews.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-4 rounded-2xl bg-zinc-50/80 border border-zinc-200/70 flex items-start justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-xs font-bold text-zinc-900">
+                        {r.place_name} ·{" "}
+                        <span className="text-zinc-500 font-medium">
+                          {r.destination}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-700">{r.data?.comment}</p>
+                      <div className="text-[11px] text-zinc-500">
+                        Bởi {r.data?.authorName || "Ẩn danh"} · ❤️ {r.likes}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteReview(r.id)}
+                      className="shrink-0 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Xoá
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 7. SEO & INFRASTRUCTURE */}
+        {activeSection === "seo" && (
+          <div className="clean-card rounded-3xl p-5 space-y-3.5">
+            <h2 className="font-display text-base font-extrabold text-zinc-900">
+              Checklist SEO & Bảo mật ViVu
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              {[
+                { label: "Meta Title, Description, OpenGraph & JSON-LD", ok: true },
+                { label: "Khoá /admin chỉ cho email Chủ Website", ok: true },
+                { label: "Sitemap tự động (/sitemap.xml)", ok: true, href: "/sitemap.xml" },
+                { label: "Robots.txt chặn bot index /admin (/robots.txt)", ok: true, href: "/robots.txt" },
+                { label: "PWA Manifest (/manifest.webmanifest)", ok: true, href: "/manifest.webmanifest" },
+                { label: "Logo SVG & Favicon (/icon.svg)", ok: true, href: "/icon.svg" },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/70 flex items-center justify-between gap-2"
+                >
+                  <span className="flex items-center gap-2 font-semibold text-zinc-800">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    {item.label}
+                  </span>
+                  {item.href && (
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#5B5CE6] font-bold inline-flex items-center gap-1 shrink-0 hover:underline"
+                    >
+                      Mở <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
