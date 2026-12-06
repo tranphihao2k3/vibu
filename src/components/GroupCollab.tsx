@@ -181,10 +181,24 @@ export default function GroupCollab({
     URL.revokeObjectURL(url);
   };
 
+  const isProfileAlreadyInTrip = (profile: RealProfileResult) => {
+    const isSelf = Boolean(authUser && profile.id === authUser.id);
+    const matchesById = trip.members.some((m) => m.id === profile.id);
+    const profNameNorm = profile.display_name.trim().toLowerCase();
+    const matchesOwnerByName = trip.members.some(
+      (m) =>
+        m.role === "owner" &&
+        profNameNorm.length > 0 &&
+        m.name.trim().toLowerCase() === profNameNorm
+    );
+    return isSelf || matchesById || matchesOwnerByName;
+  };
+
   const handleAddRealProfile = (profile: RealProfileResult) => {
-    if (trip.members.some((m) => m.id === profile.id)) {
+    if (isProfileAlreadyInTrip(profile)) {
       setMemberQuery("");
       setFoundProfiles([]);
+      setSearchTouched(false);
       return;
     }
     const member: TripMember = {
@@ -393,14 +407,15 @@ export default function GroupCollab({
                     </div>
                   ) : (
                     foundProfiles.map((prof) => {
-                      const alreadyIn = trip.members.some((m) => m.id === prof.id);
+                      const isSelf = Boolean(authUser && prof.id === authUser.id);
+                      const alreadyIn = isProfileAlreadyInTrip(prof);
                       return (
                         <button
                           key={prof.id}
                           type="button"
                           disabled={alreadyIn}
                           onClick={() => handleAddRealProfile(prof)}
-                          className="w-full p-2 rounded-xl hover:bg-[#EEF2FF] disabled:opacity-50 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                          className="w-full p-2 rounded-xl hover:bg-[#EEF2FF] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {prof.avatar?.startsWith("http") ? (
@@ -433,7 +448,7 @@ export default function GroupCollab({
                             </div>
                           </div>
                           <span className="text-[11px] font-bold text-[#5B5CE6] shrink-0 inline-flex items-center gap-0.5">
-                            {alreadyIn ? "Đã có" : <><UserPlus className="w-3 h-3" /> Thêm</>}
+                            {isSelf ? "Bạn (Chủ)" : alreadyIn ? "Đã có" : <><UserPlus className="w-3 h-3" /> Thêm</>}
                           </span>
                         </button>
                       );
