@@ -168,6 +168,7 @@ export interface WandrReview {
   authorAvatar: string;
   createdAt: string;
   comment: string;
+  photoUrl?: string;
   tags: string[];
   ratingGoogle: number;
   scores: {

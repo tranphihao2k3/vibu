@@ -7,9 +7,11 @@ import {
   Copy,
   Flame,
   Heart,
+  ImagePlus,
   Plus,
   Sparkles,
   Star,
+  X,
 } from "lucide-react";
 import TiltCard3D from "@/components/TiltCard3D";
 import ConfettiBurst from "@/components/ConfettiBurst";
@@ -53,10 +55,46 @@ export default function CommunityHub({
   const [placeName, setPlaceName] = useState("");
   const [destination, setDestination] = useState("");
   const [comment, setComment] = useState("");
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [scoreView, setScoreView] = useState(5);
   const [scoreFood, setScoreFood] = useState(4.5);
   const [scorePrice, setScorePrice] = useState(4.5);
   const [scoreVibe, setScoreVibe] = useState(5);
+
+  const handleSelectPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPhotoError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("Vui lòng chỉ chọn file hình ảnh (JPG, PNG, WebP).");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoError("Ảnh gốc quá lớn (>10MB), hãy chọn ảnh nhỏ hơn nhé.");
+      return;
+    }
+
+    // Resize & compress image client-side (max 900px, JPEG 0.78) so it loads fast & stays lightweight in Supabase
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_W = 900;
+        const scale = img.width > MAX_W ? MAX_W / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.78);
+        setPhotoDataUrl(compressed);
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleCloneCurated = (row: CuratedTripRow) => {
     const base = row.trip_data;
@@ -138,6 +176,7 @@ export default function CommunityHub({
       authorAvatar: "😎",
       createdAt: new Date().toLocaleDateString("vi-VN"),
       comment: comment.trim(),
+      photoUrl: photoDataUrl || undefined,
       tags: [scoreVibe >= 4.5 ? "Sống ảo đỉnh" : "Đáng thử"],
       ratingGoogle: 4.5,
       scores: {
@@ -156,6 +195,8 @@ export default function CommunityHub({
     setPlaceName("");
     setDestination("");
     setComment("");
+    setPhotoDataUrl(null);
+    setPhotoError(null);
     setShowReviewForm(false);
   };
 
@@ -353,6 +394,44 @@ export default function CommunityHub({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-[#5B5CE6]"
               />
 
+              {/* Single Photo Upload (Max 1 photo, auto-compressed) */}
+              <div className="space-y-2">
+                {photoDataUrl ? (
+                  <div className="relative w-full max-w-xs rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-50">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photoDataUrl}
+                      alt="Ảnh review đính kèm"
+                      className="w-full h-44 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDataUrl(null)}
+                      title="Xoá ảnh này"
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-zinc-900/75 hover:bg-red-600 text-white cursor-pointer transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-50 hover:bg-[#EEF2FF] border border-dashed border-zinc-300 hover:border-[#5B5CE6] text-xs font-bold text-zinc-700 hover:text-[#5B5CE6] cursor-pointer transition-colors">
+                    <ImagePlus className="w-4 h-4" />
+                    Thêm 1 tấm ảnh check-in (tuỳ chọn)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSelectPhoto}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+                {photoError && (
+                  <p className="text-[11px] font-semibold text-red-600">
+                    {photoError}
+                  </p>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                 {[
                   { label: "View", val: scoreView, set: setScoreView },
@@ -439,6 +518,18 @@ export default function CommunityHub({
                     <p className="text-xs text-zinc-700 leading-relaxed">
                       {rev.comment}
                     </p>
+
+                    {rev.photoUrl && (
+                      <div className="rounded-2xl overflow-hidden border border-zinc-200/80 bg-zinc-50 max-w-md">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={rev.photoUrl}
+                          alt={rev.placeName}
+                          loading="lazy"
+                          className="w-full max-h-64 object-cover"
+                        />
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap gap-1.5 text-[11px]">
                       <span className="px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/70 text-zinc-700 font-semibold">
