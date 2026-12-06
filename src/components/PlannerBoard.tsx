@@ -61,6 +61,12 @@ export default function PlannerBoard({
   const [isSearchingLive, setIsSearchingLive] = useState(false);
   const [isResolvingLink, setIsResolvingLink] = useState(false);
   const [customLinkName, setCustomLinkName] = useState("");
+  const [resolvedLinkPreview, setResolvedLinkPreview] = useState<{
+    name: string;
+    address?: string | null;
+    lat: number | null;
+    lng: number | null;
+  } | null>(null);
 
   const currentDay = trip.days[selectedDayIdx] || trip.days[0];
   const alerts = useMemo(() => analyzeTripAlerts(trip.days), [trip.days]);
@@ -75,6 +81,49 @@ export default function PlannerBoard({
     searchQuery.includes("google.com.vn/maps") ||
     searchQuery.includes("goo.gl/maps") ||
     searchQuery.includes("maps.app.goo.gl");
+
+  // Auto-resolve Google Maps link immediately upon pasting to preview real place name & coords
+  useEffect(() => {
+    if (!isMapsLink) {
+      setResolvedLinkPreview(null);
+      setCustomLinkName("");
+      return;
+    }
+
+    const rawLink = searchQuery.trim();
+    const controller = new AbortController();
+    setIsResolvingLink(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/places/resolve-gmaps?url=${encodeURIComponent(rawLink)}`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setResolvedLinkPreview({
+            name: data.name || "Điểm từ Google Maps",
+            address: data.address || null,
+            lat: typeof data.lat === "number" ? data.lat : null,
+            lng: typeof data.lng === "number" ? data.lng : null,
+          });
+          if (data.name && data.name !== "Điểm từ Google Maps") {
+            setCustomLinkName(data.name);
+          }
+        }
+      } catch {
+        // Ignore aborted or failed fetches
+      } finally {
+        setIsResolvingLink(false);
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, isMapsLink]);
 
   // Debounced live search via OpenStreetMap Nominatim API
   useEffect(() => {
@@ -140,30 +189,38 @@ export default function PlannerBoard({
   const handleImportMapsLink = async () => {
     const rawLink = searchQuery.trim();
     if (!rawLink) return;
-    setIsResolvingLink(true);
 
-    let resolvedName = customLinkName.trim() || "Điểm từ Google Maps";
-    let lat = trip.lat + (Math.random() - 0.5) * 0.02;
-    let lng = trip.lng + (Math.random() - 0.5) * 0.02;
+    let resolvedName =
+      customLinkName.trim() ||
+      resolvedLinkPreview?.name ||
+      "Điểm từ Google Maps";
+    let resolvedAddress =
+      resolvedLinkPreview?.address || rawLink.slice(0, 70);
+    let lat =
+      resolvedLinkPreview?.lat ?? trip.lat + (Math.random() - 0.5) * 0.02;
+    let lng =
+      resolvedLinkPreview?.lng ?? trip.lng + (Math.random() - 0.5) * 0.02;
 
-    try {
-      const res = await fetch(
-        `/api/places/resolve-gmaps?url=${encodeURIComponent(rawLink)}`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (!customLinkName.trim() && data.name) {
-          resolvedName = data.name;
+    if (!resolvedLinkPreview) {
+      setIsResolvingLink(true);
+      try {
+        const res = await fetch(
+          `/api/places/resolve-gmaps?url=${encodeURIComponent(rawLink)}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (!customLinkName.trim() && data.name) resolvedName = data.name;
+          if (data.address) resolvedAddress = data.address;
+          if (typeof data.lat === "number" && typeof data.lng === "number") {
+            lat = data.lat;
+            lng = data.lng;
+          }
         }
-        if (typeof data.lat === "number" && typeof data.lng === "number") {
-          lat = data.lat;
-          lng = data.lng;
-        }
+      } catch {
+        // Ignore fallback
+      } finally {
+        setIsResolvingLink(false);
       }
-    } catch {
-      // Fallback to default coordinates if resolve fails
-    } finally {
-      setIsResolvingLink(false);
     }
 
     const customPlace: PlaceCandidate = {
@@ -171,7 +228,7 @@ export default function PlannerBoard({
       placeId: `gmap_${Date.now()}`,
       name: resolvedName,
       category: "sightseeing",
-      address: rawLink.slice(0, 70),
+      address: resolvedAddress,
       lat,
       lng,
       openHours: "08:00 - 21:00",
@@ -185,6 +242,7 @@ export default function PlannerBoard({
     };
     handleAddPlace(customPlace);
     setCustomLinkName("");
+    setResolvedLinkPreview(null);
   };
 
   const handlePasteMapsLink = async () => {
@@ -594,16 +652,27 @@ export default function PlannerBoard({
 
             {isMapsLink && (
               <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200 space-y-2">
-                <div className="text-[11px] font-bold text-[#0284c7] flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5" />
-                  Đã nhận diện link Google Maps!
+                <div className="text-[11px] font-bold text-[#0284c7] flex items-center justify-between gap-1.5">
+                  <span className="flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5" />
+                    {isResolvingLink
+                      ? "Đang đọc tên & toạ độ từ Google Maps..."
+                      : resolvedLinkPreview
+                      ? `✅ Đã nhận diện: ${resolvedLinkPreview.name}`
+                      : "Đã nhận diện link Google Maps!"}
+                  </span>
                 </div>
+                {resolvedLinkPreview?.address && (
+                  <p className="text-[11px] text-slate-600 truncate">
+                    📍 {resolvedLinkPreview.address}
+                  </p>
+                )}
                 <input
                   type="text"
                   value={customLinkName}
                   onChange={(e) => setCustomLinkName(e.target.value)}
-                  placeholder="Đặt tên điểm (để trống sẽ tự lấy tên từ Google Maps)..."
-                  className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-slate-900 focus:outline-none focus:border-[#5B5CE6]"
+                  placeholder="Tên địa điểm (tự điền từ Google Maps, có thể sửa lại)..."
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#5B5CE6]"
                 />
                 <button
                   type="button"
@@ -614,12 +683,12 @@ export default function PlannerBoard({
                   {isResolvingLink ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Đang lấy toạ độ thật từ Google Maps...
+                      Đang lấy tên &amp; toạ độ...
                     </>
                   ) : (
                     <>
                       <Plus className="w-4 h-4" />
-                      Thêm điểm này vào Ngày {currentDay?.dayNumber}
+                      Thêm &ldquo;{customLinkName || resolvedLinkPreview?.name || "điểm này"}&rdquo; vào Ngày {currentDay?.dayNumber}
                     </>
                   )}
                 </button>
